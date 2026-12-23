@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Mijn tower defense</title>
+<meta name="claude:search" content="Een tower defense-spel in het Nederlands. Bouw torens langs het pad, kies een held en verdedig je kasteel tegen goblins, ridders, skeletten, aliens en eindbazen. Met een wereldkaart van twee eilanden, 20 levels met elk een eigen landschap en een eindbaas, 5 soorten torens, 8 helden, power-ups en sterren waarmee je je torens verbetert. Jij bent de held in een verhaal dat met korte tussenfilmpjes wordt verteld. Vrolijke, getekende stijl.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   body { margin: 0; background: #222; color: white; font-family: sans-serif;
          display: flex; justify-content: center; align-items: flex-start; }
@@ -17,37 +19,72 @@
   .kies { display: flex; align-items: center; gap: 8px; padding: 4px 8px; text-align: left; }
   .kies canvas { flex: none; }
   .gekozen { outline: 4px solid #ffd84a; }
+  #upgradeMenu:not([hidden]) { display: grid; }
+  #upgradeMenu { width: min(960px, calc(100vw - 250px)); box-sizing: border-box; padding: 12px 16px;
+    gap: 8px; background: #7a4f29; border: 4px solid #3b2411; }
+  #upgradeMenu h1 { margin: 0; font-size: 24px; color: #fff3cf; }
+  .rij { display: grid; grid-template-columns: 110px repeat(3, 1fr); gap: 8px; align-items: stretch;
+    background: #96683a; padding: 6px 8px; }
+  .rij h2 { margin: 0; font-size: 15px; text-align: center; }
+  .rij h2 canvas { display: block; margin: 0 auto; }
+  .rij button { margin: 0; padding: 6px; font-size: 14px; }
+  .rij button:disabled { background: #b89468; color: #4a3218; border: 2px solid #8a6236; }
+  .rij button.klaar:disabled { background: #ffe9a0; color: #3b2411; border-color: #3b2411; }
+
+  /* Op een smal scherm, zoals een telefoon: het paneel onder het spel */
+  @media (max-width: 700px) {
+    body { flex-direction: column; align-items: center; }
+    canvas { max-width: 100%; }
+    #upgradeMenu { width: 100%; }
+    .rij { grid-template-columns: 1fr; }
+    .rij canvas { display: none; }
+    .kies canvas { max-width: none; }
+    #paneel { width: 100%; }
+  }
   #knop { font-size: 18px; font-weight: bold; }
+  /* Op een groot scherm gebruik je de ronde knoppen linksonder in het spel */
+  @media (min-width: 701px) {
+    #heldKnop, #krijgerKnop { display: none; }
+  }
 </style>
 </head>
 <body>
 <canvas id="spel" width="960" height="640"></canvas>
+<div id="upgradeMenu" hidden></div>
 
 <!-- Het paneel rechts: hier koop je torens en start je golven -->
 <div id="paneel">
   <button id="knop">Start golf 1</button>
   <button id="geluidKnop">🔊 Geluid aan</button>
-  <button id="heldKnop">Stuur je held</button>
+  <button id="heldKnop">Loop en vecht</button>
+  <button id="krijgerKnop">Roep 2 krijgers</button>
+  <button id="snelKnop">⏩ Snelheid: 1x</button>
+  <button id="upgradeKnop">⭐ Upgrades</button>
+  <button id="overslaanKnop">⏭️ Filmpje overslaan</button>
   <button id="kaartKnop">🗺️ Naar de wereldkaart</button>
   <div id="menu"></div>
 </div>
 
 <script>
-// Tower defense - stap 8: 20 levels en 8 helden
+// Tower defense - stap 11: knoppen voor je held en je krijgers
 //
 // Inhoud (zoek met Ctrl+F):
 //   DEEL 1: instellingen
 //   DEEL 1B: de thema's en de 20 levels
+//   DEEL 1C: het verhaal
 //   DEEL 2: variabelen
 //   DEEL 3: hulpfuncties
 //   DEEL 4: het menu en de muis
+//   DEEL 4B: het upgrademenu
 //   DEEL 5: golven, winnen en verliezen
 //   DEEL 6: bewegen en schieten
 //   DEEL 7: power-ups
 //   DEEL 7B: de held en de soldaten
+//   DEEL 7C: de knoppen linksonder en de krijgers
 //   DEEL 8: torens, vijanden en teksten tekenen
 //   DEEL 9: de kaart van een level tekenen
 //   DEEL 9B: de wereldkaart tekenen
+//   DEEL 9C: de tussenfilmpjes
 //   DEEL 10: geluid
 //   DEEL 11: de game-loop
 
@@ -111,7 +148,25 @@ const TORENS = {
   }
 };
 
+// Upgrades die je met sterren koopt. Ze gelden daarna in elk level.
+// Elke toren heeft er 3:
+//   schade = meer schade                    (3 stappen: kost 1, 2 en 3 sterren)
+//   extra  = meer bereik, of meer leven     (3 stappen: kost 1, 2 en 3 sterren)
+//   kracht = een speciale kracht            (1 stap: kost 4 sterren)
+const UPGRADE_PRIJZEN = { schade: [1, 2, 3], extra: [1, 2, 3], kracht: [4] };
+const SCHADE_PER_STAP = 0.1;   // 10% meer schade per stap
+const BEREIK_PER_STAP = 0.06;  // 6% meer bereik per stap
+const LEVEN_PER_STAP = 0.15;   // 15% meer leven per stap (alleen soldaten)
+const KRACHTEN = {
+  boog:    { naam: "Krachtpijl", uitleg: "Elke 4e pijl doet 3x zoveel schade." },
+  kanon:   { naam: "Megaknal", uitleg: "De ontploffing is 40% groter." },
+  tover:   { naam: "Kettingmagie", uitleg: "Springt door naar nog een vijand (halve schade)." },
+  ijs:     { naam: "Diepvries", uitleg: "Elke 5e kogel bevriest een vijand 1 seconde." },
+  kazerne: { naam: "Vierde soldaat", uitleg: "Er komen 4 soldaten in plaats van 3." }
+};
+
 // De 8 helden. Per level krijg je er 3 aangeboden, en daarvan kies je er 1.
+//   kreet       = wat jij roept in het verhaal
 //   afstand     = van hoe ver hij kan aanvallen (26 is vlakbij)
 //   kogel       = welk soort kogel hij schiet (zonder kogel slaat hij)
 //   magisch     = gaat door pantser heen
@@ -123,37 +178,45 @@ const TORENS = {
 const HELDEN = {
   koning: {
     naam: "Koning Goudhart", uitleg: "Sterk en taai. Houdt vijanden tegen.",
+    kreet: "Voor mijn volk en mijn kasteel!",
     leven: 220, schade: 20, bereik: 85, herladen: 0.9, afstand: 26
   },
   schutter: {
     naam: "Elfenschutter", uitleg: "Schiet snel en ver, ook op vliegers.",
+    kreet: "Mijn pijlen missen nooit!",
     leven: 120, schade: 14, bereik: 155, herladen: 0.6, afstand: 155, kogel: "boog"
   },
   tovenares: {
     naam: "Vuurtovenares", uitleg: "Vuurballen raken een hele groep.",
+    kreet: "Het wordt hier zo lekker warm!",
     leven: 100, schade: 17, bereik: 130, herladen: 1.5, afstand: 130, kogel: "vuur",
     magisch: true, ontploffing: 45
   },
   ijsprinses: {
     naam: "IJsprinses", uitleg: "Haar ijs maakt vijanden heel traag.",
+    kreet: "Tijd om af te koelen, schurken!",
     leven: 110, schade: 12, bereik: 140, herladen: 0.8, afstand: 140, kogel: "ijs",
     magisch: true, traag: 0.45
   },
   ninja: {
     naam: "Schaduwninja", uitleg: "Loopt en slaat razendsnel.",
+    kreet: "Jullie zien mij pas als het te laat is.",
     leven: 180, schade: 17, bereik: 105, herladen: 0.4, afstand: 26, snelheid: 210
   },
   dwerg: {
     naam: "Dwerg Bombaard", uitleg: "Gooit bommen met een grote knal.",
+    kreet: "Ha! Wie wil er een bom?",
     leven: 180, schade: 27, bereik: 120, herladen: 2.2, afstand: 120, kogel: "kanon",
     ontploffing: 60
   },
   piraat: {
     naam: "Kapitein Goudbaard", uitleg: "Elke klap levert 1 goud op.",
+    kreet: "Arrr! Jullie goud is van mij!",
     leven: 190, schade: 15, bereik: 85, herladen: 0.9, afstand: 26, buit: 1
   },
   draak: {
     naam: "Babydraak", uitleg: "Vliegt en spuwt vuur. Kan niet geraakt worden.",
+    kreet: "Rawr! Ik ben klein, maar ik spuw vuur!",
     leven: 100, schade: 17, bereik: 125, herladen: 1.1, afstand: 120, kogel: "vuur",
     ontploffing: 35, vliegt: true, snelheid: 160
   }
@@ -164,38 +227,54 @@ const SOLDAAT_TERUG = 9;       // seconden tot een soldaat terugkomt
 const HELD_TERUG = 15;         // seconden tot de held terugkomt
 const GENEZEN = 8;             // leven per seconde erbij als ze niet vechten
 
+// De krijgers die je zelf oproept. Ze zijn gratis, maar je moet er wel op wachten.
+const KRIJGER_AANTAL = 2;
+const KRIJGER_WACHT = 20;      // seconden tot je weer krijgers mag roepen
+const KRIJGER_BLIJFT = 15;     // seconden dat ze voor je blijven vechten
+const KRIJGER = { leven: 40, schade: 5, bereik: 70, herladen: 1 };
+const KRIJGER_PER_LEVEL = 0.06; // in elk volgend level zijn ze 6% sterker
+
 // De vijanden. Elke groep van 5 hoort bij 5 levels.
 //   pantser  = zoveel schade houdt hij tegen bij elk schot
 //   beloning = goud dat je krijgt
 //   kost     = levens die je verliest als hij ontsnapt
 //   slag     = schade die hij elke seconde doet aan je held of soldaat
 //   vliegt   = true: je held en soldaten kunnen hem niet tegenhouden
+//   baas     = de naam van een eindbaas
+//   roept    = welke hulpjes de eindbaas tijdens het gevecht roept
 //   hoogte   = hoe hoog het levensbalkje hangt
 const VIJANDEN = {
   goblin:    { leven: 30,  snelheid: 85,  pantser: 0, beloning: 5,  kost: 1, hoogte: 30, slag: 6 },
   vleermuis: { leven: 22,  snelheid: 140, pantser: 0, beloning: 5,  kost: 1, hoogte: 34, slag: 0, vliegt: true },
   ridder:    { leven: 60,  snelheid: 60,  pantser: 8, beloning: 9,  kost: 1, hoogte: 38, slag: 12 },
   trol:      { leven: 170, snelheid: 42,  pantser: 0, beloning: 15, kost: 2, hoogte: 40, slag: 26 },
-  baas:      { leven: 1700, snelheid: 32, pantser: 8, beloning: 50, kost: 5, hoogte: 62, slag: 50 },
+  baas:      { leven: 1700, snelheid: 32, pantser: 8, beloning: 50, kost: 5, hoogte: 62, slag: 50,
+    baas: "De Vuurdemon", roept: "goblin" },
 
   skelet:       { leven: 40,  snelheid: 90,  pantser: 0,  beloning: 5,  kost: 1, hoogte: 34, slag: 8 },
   spook:        { leven: 34,  snelheid: 125, pantser: 0,  beloning: 6,  kost: 1, hoogte: 34, slag: 0, vliegt: true },
   zwarteridder: { leven: 80,  snelheid: 58,  pantser: 11, beloning: 10, kost: 1, hoogte: 40, slag: 16 },
   golem:        { leven: 260, snelheid: 38,  pantser: 4,  beloning: 17, kost: 2, hoogte: 42, slag: 32 },
-  schaduwkoning: { leven: 2400, snelheid: 32, pantser: 10, beloning: 60, kost: 5, hoogte: 66, slag: 60 },
+  schaduwkoning: { leven: 2400, snelheid: 32, pantser: 10, beloning: 60, kost: 5, hoogte: 66, slag: 60,
+    baas: "De Schaduwkoning", roept: "skelet" },
 
   krab:          { leven: 46,   snelheid: 86,  pantser: 2,  beloning: 5,  kost: 1, hoogte: 28, slag: 9 },
   wesp:          { leven: 38,   snelheid: 130, pantser: 0,  beloning: 6,  kost: 1, hoogte: 34, slag: 0, vliegt: true },
   tempelridder:  { leven: 92,   snelheid: 57,  pantser: 12, beloning: 10, kost: 1, hoogte: 42, slag: 18 },
   gorilla:       { leven: 290,  snelheid: 42,  pantser: 2,  beloning: 17, kost: 2, hoogte: 42, slag: 36 },
-  slangenkoning: { leven: 2800, snelheid: 32,  pantser: 10, beloning: 70, kost: 5, hoogte: 68, slag: 70 },
+  slangenkoning: { leven: 2800, snelheid: 32,  pantser: 10, beloning: 70, kost: 5, hoogte: 68, slag: 70,
+    baas: "De Slangenkoning", roept: "krab" },
 
   alien:         { leven: 50,   snelheid: 92,  pantser: 0,  beloning: 5,  kost: 1, hoogte: 34, slag: 10 },
   ufo:           { leven: 44,   snelheid: 125, pantser: 3,  beloning: 6,  kost: 1, hoogte: 34, slag: 0, vliegt: true },
   robotridder:   { leven: 100,  snelheid: 57,  pantser: 13, beloning: 10, kost: 1, hoogte: 42, slag: 20 },
   mech:          { leven: 320,  snelheid: 38,  pantser: 6,  beloning: 18, kost: 2, hoogte: 46, slag: 40 },
-  ruimtemonster: { leven: 3300, snelheid: 32,  pantser: 10, beloning: 80, kost: 5, hoogte: 66, slag: 80 }
+  ruimtemonster: { leven: 3300, snelheid: 32,  pantser: 10, beloning: 80, kost: 5, hoogte: 66, slag: 80,
+    baas: "Het Ruimtemonster", roept: "alien" }
 };
+
+const HULP_TIJD = 9;           // om de zoveel seconden roept een eindbaas hulp
+const HULP_KEER = 4;           // zo vaak doet hij dat hoogstens
 
 // De power-ups
 const POWERUP_KANS = 0.12;     // 0.12 = 12% kans bij elke verslagen vijand
@@ -363,7 +442,8 @@ const THEMAS = {
 // De levels
 //   goud     = goud waarmee je begint
 //   sterkte  = 1 is gewoon, 1.5 betekent vijanden met anderhalf keer zoveel leven
-//   groei    = 0.07 betekent: elke golf krijgen vijanden 7% meer leven
+//   groei    = 0.1 betekent: elke golf krijgen vijanden 10% meer leven
+//   baasSterkte = hoe sterk de eindbaas is. 0.5 betekent: half zoveel leven.
 //   pad      = hoekpunten als [x, y]. y telt van BOVEN naar BENEDEN.
 //   rivier   = ook hoekpunten. [] betekent: geen rivier.
 //   golven   = elke regel is een golf
@@ -371,7 +451,7 @@ const LEVELS = [
   {
     // Level 1
     naam: "Het groene bos", thema: "bos",
-    goud: 100, sterkte: 1, groei: 0,
+    goud: 100, sterkte: 1, groei: 0, baasSterkte: 0.3,
     pad: [[-40, 175], [90, 160], [200, 175], [258, 260], [246, 370], [300, 465],
       [420, 482], [525, 425], [548, 310], [620, 218], [735, 212], [808, 290], [798, 420],
       [822, 520], [900, 540]],
@@ -384,13 +464,14 @@ const LEVELS = [
       "10 goblin",
       "6 goblin, 4 vleermuis",
       "6 ridder, 6 goblin",
-      "8 goblin, 2 trol, 6 ridder"
+      "8 goblin, 2 trol, 6 ridder",
+      "1 baas, 6 goblin"
     ]
   },
   {
     // Level 2
     naam: "Het herfstbos", thema: "herfst",
-    goud: 100, sterkte: 1.1, groei: 0,
+    goud: 100, sterkte: 1.2, groei: 0, baasSterkte: 0.4,
     pad: [[-40, 480], [100, 490], [220, 440], [240, 320], [200, 210], [290, 130],
       [420, 150], [470, 270], [440, 400], [520, 520], [660, 530], [740, 430], [720, 330],
       [780, 290], [885, 300]],
@@ -402,13 +483,14 @@ const LEVELS = [
       "8 goblin, 6 vleermuis",
       "8 ridder, 6 goblin",
       "3 trol, 10 goblin",
-      "8 ridder, 4 trol, 8 vleermuis"
+      "8 ridder, 4 trol, 8 vleermuis",
+      "1 baas, 6 goblin"
     ]
   },
   {
     // Level 3
     naam: "De hete woestijn", thema: "woestijn",
-    goud: 120, sterkte: 1.5, groei: 0,
+    goud: 120, sterkte: 1.6, groei: 0, baasSterkte: 0.55,
     pad: [[-40, 180], [140, 170], [330, 150], [520, 170], [600, 250], [520, 330],
       [340, 330], [210, 390], [230, 500], [380, 540], [560, 500], [700, 440], [800, 480],
       [895, 500]],
@@ -420,14 +502,14 @@ const LEVELS = [
       "8 vleermuis, 6 goblin",
       "8 ridder, 8 goblin",
       "5 trol, 8 vleermuis",
-      "12 ridder, 10 goblin",
-      "6 trol, 10 ridder, 8 vleermuis"
+      "6 trol, 10 ridder, 8 vleermuis",
+      "1 baas, 6 goblin"
     ]
   },
   {
     // Level 4
     naam: "De sneeuwvlakte", thema: "sneeuw",
-    goud: 120, sterkte: 1.05, groei: 0,
+    goud: 120, sterkte: 1.25, groei: 0, baasSterkte: 0.6,
     pad: [[-40, 330], [110, 330], [200, 240], [310, 160], [430, 210], [450, 340],
       [400, 460], [490, 550], [630, 540], [690, 430], [670, 300], [740, 220], [890, 235]],
     rivier: [[560, -40], [560, 100], [575, 250], [552, 400], [560, 550], [540, 690]],
@@ -438,14 +520,14 @@ const LEVELS = [
       "8 ridder",
       "10 vleermuis, 8 goblin",
       "6 trol, 6 ridder",
-      "14 ridder, 8 vleermuis",
-      "8 trol, 10 ridder, 10 goblin"
+      "8 trol, 10 ridder, 10 goblin",
+      "1 baas, 6 goblin"
     ]
   },
   {
     // Level 5
     naam: "De bergpas", thema: "bergen",
-    goud: 140, sterkte: 1.25, groei: 0,
+    goud: 140, sterkte: 1.5, groei: 0, baasSterkte: 0.9,
     pad: [[-40, 540], [130, 545], [300, 540], [400, 460], [330, 360], [180, 330],
       [140, 220], [250, 140], [420, 150], [560, 220], [600, 350], [700, 440], [890, 430]],
     rivier: [[480, -40], [495, 100], [490, 200], [495, 320], [505, 450], [480, 690]],
@@ -456,15 +538,14 @@ const LEVELS = [
       "8 ridder, 6 vleermuis",
       "5 trol, 10 goblin",
       "14 ridder",
-      "12 vleermuis, 6 trol",
-      "10 ridder, 8 trol, 10 goblin",
-      "10 ridder, 6 trol, 10 vleermuis, 1 baas"
+      "10 ridder, 6 trol, 10 vleermuis",
+      "1 baas, 6 goblin"
     ]
   },
   {
     // Level 6
     naam: "Het moeras", thema: "moeras",
-    goud: 130, sterkte: 0.95, groei: 0,
+    goud: 130, sterkte: 1.25, groei: 0, baasSterkte: 0.45,
     pad: [[-40, 200], [130, 200], [190, 320], [150, 450], [260, 550], [400, 510],
       [420, 370], [400, 230], [510, 140], [650, 160], [690, 290], [650, 420], [730, 530],
       [890, 535]],
@@ -476,13 +557,14 @@ const LEVELS = [
       "8 skelet, 5 spook",
       "7 zwarteridder, 6 skelet",
       "4 golem, 8 skelet",
-      "8 zwarteridder, 4 golem, 8 spook"
+      "8 zwarteridder, 4 golem, 8 spook",
+      "1 schaduwkoning, 6 skelet"
     ]
   },
   {
     // Level 7
     naam: "Het kerkhof", thema: "kerkhof",
-    goud: 130, sterkte: 1.1, groei: 0,
+    goud: 130, sterkte: 1.4, groei: 0, baasSterkte: 0.5,
     pad: [[-40, 420], [120, 420], [210, 520], [350, 540], [430, 440], [360, 320],
       [390, 190], [530, 130], [670, 180], [660, 310], [590, 420], [680, 520], [800, 510],
       [895, 505]],
@@ -494,14 +576,14 @@ const LEVELS = [
       "8 spook, 6 skelet",
       "8 zwarteridder, 8 skelet",
       "5 golem, 8 spook",
-      "10 zwarteridder, 10 skelet",
-      "6 golem, 8 zwarteridder, 8 spook"
+      "6 golem, 8 zwarteridder, 8 spook",
+      "1 schaduwkoning, 6 skelet"
     ]
   },
   {
     // Level 8
     naam: "Het paddenstoelenbos", thema: "paddenstoelen",
-    goud: 140, sterkte: 0.95, groei: 0,
+    goud: 140, sterkte: 1.2, groei: 0, baasSterkte: 0.55,
     pad: [[-40, 160], [150, 150], [280, 220], [230, 340], [110, 420], [170, 540],
       [330, 550], [450, 460], [480, 330], [520, 200], [650, 140], [770, 200], [760, 340],
       [700, 450], [760, 550], [890, 550]],
@@ -513,14 +595,14 @@ const LEVELS = [
       "8 zwarteridder",
       "12 spook, 8 skelet",
       "6 golem, 6 zwarteridder",
-      "14 zwarteridder, 8 spook",
-      "8 golem, 10 zwarteridder, 10 skelet"
+      "8 golem, 10 zwarteridder, 10 skelet",
+      "1 schaduwkoning, 6 skelet"
     ]
   },
   {
     // Level 9
     naam: "De kristalvallei", thema: "kristal",
-    goud: 150, sterkte: 1.1, groei: 0,
+    goud: 150, sterkte: 1.4, groei: 0, baasSterkte: 0.6,
     pad: [[-40, 550], [90, 540], [150, 420], [110, 300], [190, 190], [330, 190],
       [390, 310], [340, 430], [430, 540], [570, 520], [600, 390], [560, 260], [650, 160],
       [760, 200], [780, 330], [890, 390]],
@@ -532,14 +614,14 @@ const LEVELS = [
       "8 zwarteridder, 6 spook",
       "6 golem, 8 skelet",
       "14 zwarteridder",
-      "14 spook, 6 golem",
-      "12 zwarteridder, 8 golem, 10 spook"
+      "12 zwarteridder, 8 golem, 10 spook",
+      "1 schaduwkoning, 6 skelet"
     ]
   },
   {
     // Level 10
     naam: "De vulkaan", thema: "vulkaan",
-    goud: 160, sterkte: 1, groei: 0.1,
+    goud: 160, sterkte: 1.45, groei: 0.1, baasSterkte: 0.6,
     pad: [[-40, 320], [100, 320], [190, 210], [330, 150], [440, 220], [410, 340],
       [290, 400], [270, 520], [400, 570], [530, 510], [570, 380], [590, 240], [700, 170],
       [790, 260], [750, 380], [790, 500], [895, 520]],
@@ -552,17 +634,17 @@ const LEVELS = [
       "8 zwarteridder",
       "4 golem, 8 skelet",
       "10 zwarteridder, 8 spook",
-      "6 golem, 10 skelet",
+      "1 schaduwkoning, 6 skelet",
       "14 zwarteridder",
       "14 spook, 6 golem",
       "12 zwarteridder, 8 golem",
-      "12 zwarteridder, 8 golem, 10 spook, 1 schaduwkoning"
+      "1 schaduwkoning, 12 skelet"
     ]
   },
   {
     // Level 11
     naam: "Het palmenstrand", thema: "strand",
-    goud: 170, sterkte: 0.95, groei: 0.1,
+    goud: 170, sterkte: 1.35, groei: 0.1, baasSterkte: 0.5,
     pad: [[-40, 250], [100, 250], [180, 350], [130, 470], [240, 560], [370, 500],
       [350, 370], [300, 250], [400, 150], [540, 170], [560, 300], [540, 430], [650, 520],
       [760, 440], [730, 320], [790, 245], [890, 250]],
@@ -575,17 +657,17 @@ const LEVELS = [
       "8 tempelridder",
       "4 gorilla, 8 krab",
       "10 tempelridder, 8 wesp",
-      "6 gorilla, 10 krab",
+      "1 slangenkoning, 6 krab",
       "14 tempelridder",
       "14 wesp, 6 gorilla",
       "12 tempelridder, 8 gorilla",
-      "12 tempelridder, 8 gorilla, 10 wesp"
+      "1 slangenkoning, 12 krab"
     ]
   },
   {
     // Level 12
     naam: "De jungle", thema: "jungle",
-    goud: 170, sterkte: 1.05, groei: 0.1,
+    goud: 170, sterkte: 1.55, groei: 0.1, baasSterkte: 0.5,
     pad: [[-40, 560], [110, 550], [190, 460], [120, 350], [170, 230], [310, 210],
       [355, 330], [300, 440], [370, 560], [520, 550], [560, 430], [500, 310], [520, 180],
       [650, 130], [750, 210], [710, 330], [780, 430], [890, 430]],
@@ -598,17 +680,17 @@ const LEVELS = [
       "10 wesp, 6 krab",
       "9 tempelridder, 6 wesp",
       "5 gorilla, 8 krab",
-      "12 tempelridder",
+      "1 slangenkoning, 6 krab",
       "12 wesp, 10 krab",
       "8 gorilla, 6 tempelridder",
       "14 tempelridder, 10 wesp",
-      "10 gorilla, 12 tempelridder, 8 krab"
+      "1 slangenkoning, 12 krab"
     ]
   },
   {
     // Level 13
     naam: "De oude tempel", thema: "tempel",
-    goud: 170, sterkte: 0.95, groei: 0.1,
+    goud: 170, sterkte: 1.4, groei: 0.1, baasSterkte: 0.5,
     pad: [[-40, 200], [110, 200], [240, 140], [420, 150], [620, 140], [780, 180],
       [790, 290], [660, 340], [480, 300], [300, 300], [170, 370], [210, 500], [380, 530],
       [560, 470], [720, 500], [890, 530]],
@@ -621,17 +703,17 @@ const LEVELS = [
       "4 gorilla, 6 krab",
       "12 wesp",
       "10 tempelridder, 8 krab",
-      "6 gorilla, 6 wesp",
+      "1 slangenkoning, 6 krab",
       "12 tempelridder, 10 krab",
       "9 gorilla",
       "14 tempelridder, 12 wesp",
-      "9 gorilla, 12 tempelridder, 12 wesp"
+      "1 slangenkoning, 12 krab"
     ]
   },
   {
     // Level 14
     naam: "De bloesemvallei", thema: "bloesem",
-    goud: 180, sterkte: 0.95, groei: 0.1,
+    goud: 180, sterkte: 1.45, groei: 0.1, baasSterkte: 0.55,
     pad: [[-40, 400], [90, 400], [170, 300], [140, 190], [250, 125], [355, 210],
       [320, 340], [230, 450], [310, 560], [460, 540], [510, 420], [480, 290], [560, 180],
       [690, 200], [700, 330], [620, 440], [700, 550], [890, 550]],
@@ -644,17 +726,17 @@ const LEVELS = [
       "8 tempelridder",
       "4 gorilla, 8 krab",
       "10 tempelridder, 8 wesp",
-      "6 gorilla, 10 krab",
+      "1 slangenkoning, 6 krab",
       "14 tempelridder",
       "14 wesp, 6 gorilla",
       "12 tempelridder, 8 gorilla",
-      "12 tempelridder, 8 gorilla, 10 wesp"
+      "1 slangenkoning, 12 krab"
     ]
   },
   {
     // Level 15
     naam: "Het koraalrif", thema: "koraal",
-    goud: 190, sterkte: 1.25, groei: 0.1,
+    goud: 190, sterkte: 1.8, groei: 0.1, baasSterkte: 0.75,
     pad: [[-40, 190], [120, 190], [250, 250], [390, 180], [530, 130], [660, 200],
       [620, 320], [480, 340], [340, 370], [180, 360], [110, 470], [220, 560], [370, 510],
       [500, 460], [620, 520], [740, 470], [790, 360], [890, 345]],
@@ -667,17 +749,17 @@ const LEVELS = [
       "10 wesp, 6 krab",
       "9 tempelridder, 6 wesp",
       "5 gorilla, 8 krab",
-      "12 tempelridder",
+      "1 slangenkoning, 6 krab",
       "12 wesp, 10 krab",
       "8 gorilla, 6 tempelridder",
       "14 tempelridder, 10 wesp",
-      "10 gorilla, 12 tempelridder, 8 krab, 1 slangenkoning"
+      "1 slangenkoning, 12 krab"
     ]
   },
   {
     // Level 16
     naam: "Snoepland", thema: "snoep",
-    goud: 180, sterkte: 0.8, groei: 0.1,
+    goud: 180, sterkte: 1.25, groei: 0.1, baasSterkte: 0.5,
     pad: [[-40, 500], [80, 500], [140, 390], [110, 270], [220, 180], [335, 240],
       [315, 370], [270, 490], [380, 570], [510, 500], [495, 370], [530, 240], [640, 150],
       [760, 220], [730, 350], [660, 460], [750, 560], [890, 545]],
@@ -690,17 +772,17 @@ const LEVELS = [
       "4 mech, 6 alien",
       "12 ufo",
       "10 robotridder, 8 alien",
-      "6 mech, 6 ufo",
+      "1 ruimtemonster, 6 alien",
       "12 robotridder, 10 alien",
       "9 mech",
       "14 robotridder, 12 ufo",
-      "9 mech, 12 robotridder, 12 ufo"
+      "1 ruimtemonster, 12 alien"
     ]
   },
   {
     // Level 17
     naam: "Het wolkenrijk", thema: "wolken",
-    goud: 180, sterkte: 0.95, groei: 0.1,
+    goud: 180, sterkte: 1.45, groei: 0.1, baasSterkte: 0.5,
     pad: [[-40, 330], [90, 330], [210, 400], [330, 330], [290, 200], [410, 130],
       [530, 200], [500, 330], [400, 430], [430, 550], [580, 560], [650, 450], [620, 330],
       [700, 220], [890, 220]],
@@ -713,17 +795,17 @@ const LEVELS = [
       "8 robotridder",
       "4 mech, 8 alien",
       "10 robotridder, 8 ufo",
-      "6 mech, 10 alien",
+      "1 ruimtemonster, 6 alien",
       "14 robotridder",
       "14 ufo, 6 mech",
       "12 robotridder, 8 mech",
-      "12 robotridder, 8 mech, 10 ufo"
+      "1 ruimtemonster, 12 alien"
     ]
   },
   {
     // Level 18
     naam: "Robotstad", thema: "robotstad",
-    goud: 190, sterkte: 1.1, groei: 0.1,
+    goud: 190, sterkte: 1.65, groei: 0.1, baasSterkte: 0.55,
     pad: [[-40, 180], [180, 180], [200, 320], [90, 400], [130, 540], [300, 540],
       [335, 400], [330, 250], [450, 150], [590, 170], [600, 310], [505, 400], [530, 540],
       [690, 550], [740, 430], [890, 430]],
@@ -736,17 +818,17 @@ const LEVELS = [
       "10 ufo, 6 alien",
       "9 robotridder, 6 ufo",
       "5 mech, 8 alien",
-      "12 robotridder",
+      "1 ruimtemonster, 6 alien",
       "12 ufo, 10 alien",
       "8 mech, 6 robotridder",
       "14 robotridder, 10 ufo",
-      "10 mech, 12 robotridder, 8 alien"
+      "1 ruimtemonster, 12 alien"
     ]
   },
   {
     // Level 19
     naam: "De maan", thema: "maan",
-    goud: 190, sterkte: 1, groei: 0.1,
+    goud: 190, sterkte: 1.55, groei: 0.1, baasSterkte: 0.6,
     pad: [[-40, 420], [100, 420], [180, 540], [320, 530], [310, 400], [200, 290],
       [260, 170], [410, 150], [470, 270], [440, 400], [520, 530], [660, 500], [650, 360],
       [580, 250], [670, 150], [775, 220], [765, 340], [890, 400]],
@@ -759,17 +841,17 @@ const LEVELS = [
       "4 mech, 6 alien",
       "12 ufo",
       "10 robotridder, 8 alien",
-      "6 mech, 6 ufo",
+      "1 ruimtemonster, 6 alien",
       "12 robotridder, 10 alien",
       "9 mech",
       "14 robotridder, 12 ufo",
-      "9 mech, 12 robotridder, 12 ufo"
+      "1 ruimtemonster, 12 alien"
     ]
   },
   {
     // Level 20
     naam: "Het sterrenkasteel", thema: "sterren",
-    goud: 200, sterkte: 1.2, groei: 0.1,
+    goud: 200, sterkte: 1.9, groei: 0.1, baasSterkte: 0.72,
     pad: [[-40, 540], [100, 545], [190, 450], [110, 340], [170, 210], [310, 170],
       [345, 290], [280, 400], [320, 530], [470, 560], [545, 450], [475, 330], [500, 190],
       [630, 130], [750, 200], [700, 320], [650, 430], [740, 540], [890, 540]],
@@ -782,11 +864,11 @@ const LEVELS = [
       "8 robotridder",
       "4 mech, 8 alien",
       "10 robotridder, 8 ufo",
-      "6 mech, 10 alien",
+      "1 ruimtemonster, 6 alien",
       "14 robotridder",
       "14 ufo, 6 mech",
       "12 robotridder, 8 mech",
-      "12 robotridder, 8 mech, 10 ufo, 1 ruimtemonster"
+      "1 ruimtemonster, 12 alien"
     ]
   }
 ];
@@ -806,6 +888,225 @@ const EILANDEN = [
   ]
 ];
 
+// ============ DEEL 1C: het verhaal ============
+// Voor elk level is er een kort filmpje.
+//   schurken = wie er rechts in beeld komen
+//   tekst    = wie er praat en wat hij zegt. "held" ben jij!
+// KREET wordt vervangen door de strijdkreet van de held die je koos.
+const KREET = "KREET";
+const VERHAAL = [
+  { // Level 1
+    schurken: ["goblin"],
+    tekst: [
+      ["verteller", "Boven het koninkrijk hing altijd het Sterrenkristal. Zijn licht hield alle monsters weg."],
+      ["verteller", "Maar vannacht is het gestolen! Het kristal brak in 60 sterren, die nu over de hele wereld liggen."],
+      ["uil", "Oehoe! Jij daar, word wakker! De goblins komen eraan. Jij bent onze enige hoop!"],
+      ["goblin", "Hihihi! Zonder kristal is dit kasteel van ons!"],
+      ["held", KREET]
+    ]
+  },
+  { // Level 2
+    schurken: ["goblin", "ridder"],
+    tekst: [
+      ["uil", "Goed gevochten! Maar de Vuurdemon is ontsnapt, het herfstbos in."],
+      ["held", "Dan ga ik achter hem aan. Wie zijn die ridders daar?"],
+      ["ridder", "Wij dienen de Vuurdemon. Hij betaalt beter dan jullie koning!"],
+      ["held", KREET]
+    ]
+  },
+  { // Level 3
+    schurken: ["trol", "vleermuis"],
+    tekst: [
+      ["verteller", "Het spoor leidt naar een hete woestijn. Overal liggen oude schedels."],
+      ["trol", "Grom... Trol heeft honger. Trol eet kasteel!"],
+      ["held", "Van een kasteel krijg je alleen maar buikpijn, grote vriend."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 4
+    schurken: ["ridder", "goblin"],
+    tekst: [
+      ["uil", "Brrr! Mijn veren bevriezen. De ridders verstoppen hier sterren onder de sneeuw."],
+      ["ridder", "Geen stap verder! Deze sterren zijn voor onze meester."],
+      ["held", "Die sterren zijn van iedereen. En ik kom ze terughalen."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 5
+    schurken: ["baas", "goblin"],
+    tekst: [
+      ["verteller", "Op de bergpas trilt de grond. De Vuurdemon wacht je op."],
+      ["baas", "Jij weer! Ik verbrand jouw kasteel tot er alleen nog as over is!"],
+      ["held", "Waarom heb je het kristal gestolen?"],
+      ["baas", "Ik? Haha! Ik werk voor iemand die veel donkerder is dan ik..."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 6
+    schurken: ["skelet", "spook"],
+    tekst: [
+      ["verteller", "De Vuurdemon is verslagen. Maar in het moeras kruipt iets uit de modder."],
+      ["uil", "Oehoe... Skeletten! Dit is het leger van de Schaduwkoning."],
+      ["spook", "Boeoeoe! Ga terug, nu het nog kan..."],
+      ["held", "Ik ben niet bang voor een laken met gaatjes."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 7
+    schurken: ["zwarteridder", "skelet"],
+    tekst: [
+      ["verteller", "Middernacht. Op het kerkhof gaan de graven een voor een open."],
+      ["zwarteridder", "Ooit was ik een held, net als jij. Toen koos ik voor de duisternis."],
+      ["held", "Dan laat ik je zien wat een echte held doet."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 8
+    schurken: ["golem", "spook"],
+    tekst: [
+      ["uil", "Niet aan de paddenstoelen likken! Ik zag gisteren drie manen."],
+      ["golem", "STEEN... SLAAT... KASTEEL... PLAT."],
+      ["held", "Rustig praten, hard slaan. Die moet ik goed in de gaten houden."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 9
+    schurken: ["zwarteridder", "golem"],
+    tekst: [
+      ["verteller", "In de kristalvallei schitteren duizend stenen. Welke zijn de echte sterren?"],
+      ["zwarteridder", "De Schaduwkoning zit in zijn vulkaan. Jij komt daar nooit."],
+      ["held", "Bedankt voor de tip. Nu weet ik waar ik heen moet!"],
+      ["held", KREET]
+    ]
+  },
+  { // Level 10
+    schurken: ["schaduwkoning", "skelet"],
+    tekst: [
+      ["verteller", "De vulkaan rommelt. Op een troon van zwarte steen zit de Schaduwkoning."],
+      ["schaduwkoning", "Zo, jij bent dus de lastpost die mijn sterren steelt."],
+      ["held", "Jouw sterren? Jij hebt ze zelf gestolen!"],
+      ["schaduwkoning", "Dan vechten we erom. Tien rondes. En ik speel vals."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 11
+    schurken: ["krab", "wesp"],
+    tekst: [
+      ["verteller", "De Schaduwkoning is gevallen. Maar de helft van de sterren ligt aan de andere kant van de zee."],
+      ["uil", "Oehoe! Een nieuw eiland! Heerlijk, dat strand."],
+      ["krab", "Klik klak! Dit is ons strand. Handdoek weg, of ik knip!"],
+      ["held", "Een vakantie zonder gevecht zit er weer niet in."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 12
+    schurken: ["gorilla", "wesp"],
+    tekst: [
+      ["verteller", "Diep in de jungle klinken trommels. Iemand weet dat je komt."],
+      ["gorilla", "Oe oe! Slangenkoning geeft Gorilla bananen. Jij geeft Gorilla niks."],
+      ["held", "Als dit voorbij is, krijg jij van mij een hele boom vol."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 13
+    schurken: ["tempelridder", "krab"],
+    tekst: [
+      ["uil", "Kijk, tekeningen op de muur! Hier staat dat er een monster uit de hemel komt."],
+      ["tempelridder", "Wie de tempel van de Slangenkoning betreedt, komt er nooit meer uit."],
+      ["held", "Dan maak ik wel een nieuwe uitgang."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 14
+    schurken: ["tempelridder", "gorilla"],
+    tekst: [
+      ["verteller", "De bloesem valt als roze sneeuw. Het lijkt vredig. Te vredig."],
+      ["tempelridder", "Nu! Omsingel het kasteel!"],
+      ["uil", "Een hinderlaag! Snel, bouw je torens!"],
+      ["held", KREET]
+    ]
+  },
+  { // Level 15
+    schurken: ["slangenkoning", "krab"],
+    tekst: [
+      ["verteller", "Je daalt af naar het koraalrif. Op de bodem ligt een enorme slang op een berg sterren."],
+      ["slangenkoning", "Sssss... Eindelijk. Ik bewaar deze sterren voor iets dat veel groter is dan ik."],
+      ["held", "Voor wie dan?"],
+      ["slangenkoning", "Kijk maar eens omhoog, kleine held. Hij heeft honger."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 16
+    schurken: ["alien", "ufo"],
+    tekst: [
+      ["verteller", "Er valt een lichtstraal uit de lucht. Even later sta je op een roze wolk van suiker."],
+      ["alien", "Bliep! Wij nemen al jullie snoep en al jullie sterren mee."],
+      ["held", "Van mijn sterren blijf je af. En van het snoep ook!"],
+      ["held", KREET]
+    ]
+  },
+  { // Level 17
+    schurken: ["ufo", "robotridder"],
+    tekst: [
+      ["uil", "Hoger kan ik niet vliegen, hoor. Oehoe... mijn oren!"],
+      ["robotridder", "DOEL GEVONDEN: EEN HELD. OPDRACHT: VERPLETTEREN."],
+      ["held", "Mijn opdracht: jou uitzetten."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 18
+    schurken: ["mech", "robotridder"],
+    tekst: [
+      ["verteller", "Robotstad slaapt nooit. Hier worden de machines van het Ruimtemonster gebouwd."],
+      ["mech", "Welkom in mijn nieuwe mech! Hij heeft twee kanonnen en een bekerhouder."],
+      ["held", "Die bekerhouder mag je straks houden."],
+      ["held", KREET]
+    ]
+  },
+  { // Level 19
+    schurken: ["alien", "mech"],
+    tekst: [
+      ["verteller", "Een sprong naar de maan. In de verte zie je de aarde, klein en blauw."],
+      ["alien", "Bliep bliep! De baas eet vanavond alle sterren op. Jij bent te laat!"],
+      ["uil", "Nog een kasteel te gaan. Ik geloof in je. Oehoe!"],
+      ["held", KREET]
+    ]
+  },
+  { // Level 20
+    schurken: ["ruimtemonster", "robotridder"],
+    tekst: [
+      ["verteller", "Het sterrenkasteel. Hier begon alles, en hier eindigt het."],
+      ["ruimtemonster", "IK HEB DUIZEND WERELDEN OPGEGETEN. DEZE WORDT MIJN TOETJE."],
+      ["held", "Ik heb demonen, schaduwen en slangen verslagen. Jij bent de laatste."],
+      ["uil", "Dit is het moment. Samen kunnen we het. Oehoe!"],
+      ["held", KREET]
+    ]
+  }
+];
+
+// Dit filmpje zie je als je level 20 hebt gewonnen
+const VERHAAL_EINDE = {
+  schurken: [],
+  tekst: [
+    ["verteller", "Met een laatste klap valt het Ruimtemonster. Uit zijn buik vliegen duizenden lichtjes."],
+    ["uil", "De sterren! Ze vliegen terug naar de hemel. Oehoe, het is je gelukt!"],
+    ["held", "Het is ons gelukt. Zonder jou was ik al bij de eerste goblin verdwaald."],
+    ["verteller", "Het Sterrenkristal straalt weer boven het koninkrijk, helderder dan ooit."],
+    ["verteller", "En als er ooit weer een ster valt, weet iedereen wie ze moeten roepen. Jou!"]
+  ]
+};
+
+// De kleuren van de lucht in de filmpjes: boven en onder
+const LUCHT = {
+  bos: ["#4a9fd8", "#cfeefb"], herfst: ["#d98a4a", "#fbe3b0"], woestijn: ["#e8a04a", "#fdeebf"],
+  sneeuw: ["#7fa8c9", "#eef6fb"], bergen: ["#8a4a3a", "#f2b07a"], moeras: ["#26382c", "#7d8f5a"],
+  kerkhof: ["#12152b", "#4a5078"], paddenstoelen: ["#3a2560", "#c08fd0"],
+  kristal: ["#141b45", "#6f83d8"], vulkaan: ["#1d0b0b", "#b53a1a"], strand: ["#2f9fd8", "#d6f5ff"],
+  jungle: ["#2a7f6a", "#cdeaa0"], tempel: ["#c98a3a", "#fbe6a8"], bloesem: ["#8fc4ee", "#ffe3ef"],
+  koraal: ["#06304a", "#2f9ab8"], snoep: ["#c890e8", "#ffe0f0"], wolken: ["#4a9fe8", "#ffffff"],
+  robotstad: ["#1b222c", "#6a8a94"], maan: ["#05060f", "#2a2d4a"], sterren: ["#05030f", "#5a2a9a"]
+};
+
 // ============ DEEL 2: variabelen die veranderen ============
 
 const canvas = document.getElementById("spel");
@@ -813,16 +1114,25 @@ let pen = canvas.getContext("2d");
 const knop = document.getElementById("knop");
 const menu = document.getElementById("menu");
 const heldKnop = document.getElementById("heldKnop");
+const krijgerKnop = document.getElementById("krijgerKnop");
 const kaartKnop = document.getElementById("kaartKnop");
+const snelKnop = document.getElementById("snelKnop");
+const upgradeKnop = document.getElementById("upgradeKnop");
+const overslaanKnop = document.getElementById("overslaanKnop");
+const upgradeMenu = document.getElementById("upgradeMenu");
 
 // Het level dat je nu speelt. laadLevel (deel 5) vult dit in.
 let level, thema, pad, rivier, bouwplekken, golven;
 let levelNummer = 0;           // 0 is het eerste level in LEVELS
 let eiland = 0;                // welk eiland je op de wereldkaart ziet
 let heldKeuzes = {};           // per level: de 3 helden waaruit je mag kiezen
-let scherm = "wereld";         // "wereld" = de wereldkaart, "spel" = een level
+let scherm = "wereld";         // "wereld" = de wereldkaart, "spel" = een level,
+                               // "upgrades" = het upgrademenu, "verhaal" = een filmpje
 let gekozenHeld = "koning";
 let sterren = leesVoortgang(); // per level: 0, 1, 2 of 3 sterren
+let upgrades = leesUpgrades(); // per toren: hoeveel stappen je hebt gekocht
+let spelSnelheid = 1;          // 1 is gewoon, 2 is twee keer zo snel
+let nieuweSterren = 0;         // sterren die je net hebt verdiend
 
 let goud, levens, golfNummer, toestand, verslagen;
 let vijanden, torens, kogels, knallen, powerups;
@@ -833,13 +1143,16 @@ let melding, meldingTijd;      // korte tekst midden in beeld
 let gekozenPlek;               // de bouwplek waar je op klikte
 let strijders;                 // de held en alle soldaten
 let held;                      // de held staat ook in strijders
-let heldGekozen;               // true: de volgende klik stuurt de held
+let opdracht;                  // wat de volgende klik op de kaart doet:
+                               // "held" = lopen, "krijgers" = oproepen, null = niets
+let krijgerWacht;              // seconden tot je weer krijgers mag roepen
 let koopKnoppen = [];          // knoppen in het menu, met hun prijs
 let muis = { x: 0, y: 0 };
 let vorigeTijd = performance.now();
 
 // Zet alles klaar om het level (opnieuw) te spelen
 function beginOpnieuw() {
+  nieuweSterren = 0;
   goud = level.goud;
   levens = START_LEVENS;
   golfNummer = 0;
@@ -860,7 +1173,8 @@ function beginOpnieuw() {
   const midden = pad[Math.floor(pad.length * 0.45)];
   held = maakStrijder("held", midden, midden, HELDEN[gekozenHeld]);
   strijders = [held];
-  heldGekozen = false;
+  opdracht = null;
+  krijgerWacht = 0;
   maakMenu();
 }
 
@@ -886,10 +1200,23 @@ function torenOp(plek) {
   return torens.find(toren => toren.plek === plek);
 }
 
-// Geeft de gegevens van het level dat deze toren nu heeft.
+// Geeft de gegevens van het level dat deze toren nu heeft,
+// met de upgrades erbij die je met sterren hebt gekocht.
 // Een lijst begint bij 0, dus level 1 staat op plaats 0.
 function gegevens(toren) {
-  return TORENS[toren.soort].levels[toren.level - 1];
+  return metUpgrades(toren.soort, TORENS[toren.soort].levels[toren.level - 1]);
+}
+
+function metUpgrades(soort, basis) {
+  const gekocht = upgrades[soort];
+  const info = { ...basis };              // maak een kopie, zodat TORENS gelijk blijft
+  info.schade = Math.round(basis.schade * (1 + SCHADE_PER_STAP * gekocht.schade));
+  if (soort === "kazerne") {
+    info.leven = Math.round(basis.leven * (1 + LEVEN_PER_STAP * gekocht.extra));
+  } else {
+    info.bereik = Math.round(basis.bereik * (1 + BEREIK_PER_STAP * gekocht.extra));
+  }
+  return info;
 }
 
 // Maakt van een paar punten een lange lijst punten met vloeiende bochten.
@@ -932,6 +1259,45 @@ function bewaarVoortgang() {
   } catch (fout) {
     // Niet erg: je kunt gewoon doorspelen
   }
+}
+
+// Lees de gekochte upgrades die de browser heeft bewaard
+function leesUpgrades() {
+  let bewaard = {};
+  try {
+    bewaard = JSON.parse(localStorage.getItem("towerdefense-upgrades")) ?? {};
+  } catch (fout) {
+    // Niets bewaard, dan beginnen we met niets
+  }
+  const resultaat = {};
+  for (const soort in TORENS) {
+    resultaat[soort] = { schade: 0, extra: 0, kracht: 0, ...bewaard[soort] };
+  }
+  return resultaat;
+}
+
+function bewaarUpgrades() {
+  try {
+    localStorage.setItem("towerdefense-upgrades", JSON.stringify(upgrades));
+  } catch (fout) {
+    // Niet erg: je kunt gewoon doorspelen
+  }
+}
+
+// Tel alle getallen in een lijst bij elkaar op
+function telOp(lijst) {
+  return lijst.reduce((som, getal) => som + getal, 0);
+}
+
+// Verdiende sterren min de sterren die je al hebt uitgegeven
+function sterrenOver() {
+  let uitgegeven = 0;
+  for (const soort in upgrades) {
+    for (const deel in UPGRADE_PRIJZEN) {
+      uitgegeven += telOp(UPGRADE_PRIJZEN[deel].slice(0, upgrades[soort][deel]));
+    }
+  }
+  return telOp(sterren) - uitgegeven;
 }
 
 // Een level is open als je het vorige level hebt gewonnen
@@ -1012,8 +1378,10 @@ function maakLevelMenu() {
 
   const info = LEVELS[levelNummer];
   voegTekstToe("h2", "Level " + (levelNummer + 1) + ": " + info.naam);
-  voegTekstToe("p", info.golven.length + " golven. Je begint met " + info.goud + " goud.");
-  voegTekstToe("h2", "Kies je held");
+  const aantalBazen = info.golven.filter(isBaasGolf).length;
+  voegTekstToe("p", info.golven.length + " golven, waarvan " + aantalBazen
+    + " met een eindbaas. Je begint met " + info.goud + " goud.");
+  voegTekstToe("h2", "Wie ben jij?");
   for (const soort of keuzes) {
     const heldInfo = HELDEN[soort];
     const kiesKnop = document.createElement("button");
@@ -1056,27 +1424,45 @@ function maakMenu() {
   menu.replaceChildren();      // maak het menu leeg
   koopKnoppen = [];
 
+  if (scherm === "verhaal") {
+    voegTekstToe("p", "Klik op het filmpje om verder te gaan.");
+    return;
+  }
+  if (scherm === "upgrades") {
+    voegTekstToe("p", "Upgrades gelden voor alle torens van die soort, in elk level.");
+    voegTekstToe("p", "Speel een level opnieuw om meer sterren te halen. Je kunt er 3 per level verdienen.");
+    return;
+  }
   if (scherm === "wereld") {
     maakLevelMenu();
     return;
   }
   if (isAfgelopen()) {
     voegTekstToe("h2", LEVELS[levelNummer].naam);
+    if (nieuweSterren > 0) {
+      voegTekstToe("p", "Je hebt " + nieuweSterren + " ⭐ verdiend voor upgrades!");
+    }
     voegTekstToe("p", toestand === "gewonnen" ? "Goed gedaan! Je kasteel staat nog."
       : "Probeer andere torens of een andere held.");
     return;
   }
 
-  if (heldGekozen) {
-    voegTekstToe("h2", "Je held luistert");
-    voegTekstToe("p", "Klik op de kaart. Je held loopt daar over het pad naartoe.");
+  if (opdracht === "krijgers") {
+    voegTekstToe("h2", "Waar moeten ze vechten?");
+    voegTekstToe("p", "Klik op de kaart. Je krijgers komen daar op het pad te staan.");
+    return;
+  }
+  if (opdracht === "held") {
+    voegTekstToe("h2", "Waar wil je heen?");
+    voegTekstToe("p", "Klik op de kaart. Je loopt daar over het pad naartoe.");
     return;
   }
 
   if (gekozenPlek === null) {
     voegTekstToe("p", "Klik op een houten bordje om een toren te bouwen. "
       + "Klik op een toren om hem te verbeteren.");
-    voegTekstToe("p", "Klik op je held om hem ergens anders heen te sturen.");
+    voegTekstToe("p", "Linksonder zie je jezelf. Klik daarop, en dan op de plek waar je wilt vechten.");
+    voegTekstToe("p", "Met de knop ernaast roep je " + KRIJGER_AANTAL + " krijgers op. Dat is gratis.");
     voegTekstToe("p", "Laat een vijand iets vallen? Klik er snel op!");
     return;
   }
@@ -1099,7 +1485,7 @@ function maakMenu() {
 
     if (toren.level < info.levels.length) {
       const volgende = info.levels[toren.level];
-      const uitleg = "Schade wordt " + volgende.schade;
+      const uitleg = "Schade wordt " + metUpgrades(toren.soort, volgende).schade;
       voegKoopKnopToe("Naar level " + (toren.level + 1), uitleg, volgende.prijs, function () {
         verbeterToren(toren);
       });
@@ -1119,6 +1505,10 @@ canvas.addEventListener("mousemove", bewaarMuis);
 
 canvas.addEventListener("click", function (gebeurtenis) {
   bewaarMuis(gebeurtenis);
+  if (scherm === "verhaal") {
+    gaVerderInVerhaal();
+    return;
+  }
   if (scherm === "wereld") {
     EILANDEN[eiland].forEach(function (plek, i) {
       const nummer = eiland * LEVELS_PER_EILAND + i;
@@ -1141,15 +1531,26 @@ canvas.addEventListener("click", function (gebeurtenis) {
     }
   }
 
-  // Is de held gekozen? Dan stuurt deze klik hem weg
-  if (heldGekozen) {
+  // Klik je op een van de ronde knoppen linksonder?
+  for (const soort in HOEKKNOPPEN) {
+    if (afstandTussen(muis, HOEKKNOPPEN[soort]) <= HOEK_STRAAL) {
+      kiesOpdracht(soort);
+      return;
+    }
+  }
+
+  // Heb je net een knop gekozen? Dan voert deze klik de opdracht uit
+  if (opdracht === "held") {
     stuurHeld(muis);
+    return;
+  }
+  if (opdracht === "krijgers") {
+    roepKrijgers(muis);
     return;
   }
   gekozenPlek = null;
   if (held.leven > 0 && afstandTussen(muis, { x: held.x, y: held.y - 8 }) <= 24) {
-    heldGekozen = true;
-    maakMenu();
+    kiesOpdracht("held");
     return;
   }
 
@@ -1163,10 +1564,97 @@ canvas.addEventListener("click", function (gebeurtenis) {
 });
 
 heldKnop.addEventListener("click", function () {
-  heldGekozen = !heldGekozen && !isAfgelopen();
-  gekozenPlek = null;
-  maakMenu();
+  kiesOpdracht("held");
 });
+
+krijgerKnop.addEventListener("click", function () {
+  kiesOpdracht("krijgers");
+});
+
+snelKnop.addEventListener("click", function () {
+  spelSnelheid = spelSnelheid === 1 ? 2 : 1;
+});
+
+// ============ DEEL 4B: het upgrademenu ============
+
+function gaNaarUpgrades() {
+  scherm = "upgrades";
+  maakUpgradeMenu();
+  maakMenu();
+}
+
+upgradeKnop.addEventListener("click", gaNaarUpgrades);
+
+function maakUpgradeMenu() {
+  upgradeMenu.replaceChildren();
+  const titel = document.createElement("h1");
+  titel.textContent = "Upgrades: nog " + sterrenOver() + " ⭐ om uit te geven";
+  upgradeMenu.append(titel);
+
+  for (const soort in TORENS) {
+    const rij = document.createElement("div");
+    rij.className = "rij";
+    const naam = document.createElement("h2");
+    naam.textContent = TORENS[soort].naam;
+
+    const plaatje = document.createElement("canvas");
+    plaatje.width = 64;
+    plaatje.height = 62;
+    tekenOp(plaatje, function () {
+      pen.translate(32, 47);
+      TEKEN_TOREN[soort]({ hoek: -0.4 });
+    });
+
+    const extraTekst = soort === "kazerne"
+      ? "+" + Math.round(LEVEN_PER_STAP * 100) + "% leven"
+      : "+" + Math.round(BEREIK_PER_STAP * 100) + "% bereik";
+    naam.prepend(plaatje);
+    rij.append(naam,
+      maakUpgradeKnop(soort, "schade", "+" + Math.round(SCHADE_PER_STAP * 100) + "% schade", ""),
+      maakUpgradeKnop(soort, "extra", extraTekst, ""),
+      maakUpgradeKnop(soort, "kracht", KRACHTEN[soort].naam, KRACHTEN[soort].uitleg));
+    upgradeMenu.append(rij);
+  }
+
+  const wisKnop = document.createElement("button");
+  wisKnop.textContent = "Geef alle sterren terug en kies opnieuw";
+  wisKnop.addEventListener("click", function () {
+    for (const soort in upgrades) {
+      upgrades[soort] = { schade: 0, extra: 0, kracht: 0 };
+    }
+    bewaarUpgrades();
+    maakUpgradeMenu();
+  });
+  upgradeMenu.append(wisKnop);
+}
+
+// Maakt 1 knop. "deel" is "schade", "extra" of "kracht".
+function maakUpgradeKnop(soort, deel, tekst, uitleg) {
+  const prijzen = UPGRADE_PRIJZEN[deel];
+  const stap = upgrades[soort][deel];     // hoeveel stappen je al hebt
+  const nieuweKnop = document.createElement("button");
+  const klein = document.createElement("small");
+
+  const vakjes = "■".repeat(stap) + "□".repeat(prijzen.length - stap);
+  nieuweKnop.textContent = tekst + " " + vakjes;
+  if (stap === prijzen.length) {
+    klein.textContent = uitleg + " Helemaal klaar!";
+    nieuweKnop.className = "klaar";
+    nieuweKnop.disabled = true;
+  } else {
+    klein.textContent = uitleg + " Kost " + prijzen[stap] + " ⭐";
+    nieuweKnop.disabled = sterrenOver() < prijzen[stap];
+  }
+  nieuweKnop.append(klein);
+
+  nieuweKnop.addEventListener("click", function () {
+    upgrades[soort][deel] += 1;
+    bewaarUpgrades();
+    speel("powerup");
+    maakUpgradeMenu();
+  });
+  return nieuweKnop;
+}
 
 // ============ DEEL 5: golven, winnen en verliezen ============
 
@@ -1193,11 +1681,16 @@ function laadLevel(nummer) {
 function gaNaarWereld() {
   scherm = "wereld";
   eiland = Math.floor(levelNummer / LEVELS_PER_EILAND);
-  heldGekozen = false;
+  opdracht = null;
   maakMenu();
 }
 
 kaartKnop.addEventListener("click", gaNaarWereld);
+
+// Zit er een eindbaas in deze golf?
+function isBaasGolf(golf) {
+  return golf.split(", ").some(groep => VIJANDEN[groep.split(" ")[1]].baas);
+}
 
 function startGolf() {
   // Een golf is een tekst zoals "8 goblin, 2 trol".
@@ -1211,12 +1704,19 @@ function startGolf() {
   }
   wachttijd = 0;
   toestand = "golf";
-  speel("hoorn");
+  speel(isBaasGolf(golven[golfNummer]) ? "baas" : "hoorn");
 }
 
 knop.addEventListener("click", function () {
-  if (scherm === "wereld") {
-    laadLevel(levelNummer);
+  if (scherm === "upgrades") {
+    gaNaarWereld();
+  } else if (scherm === "verhaal") {
+    gaVerderInVerhaal();
+  } else if (scherm === "wereld") {
+    // Eerst het filmpje, daarna begint het level
+    startVerhaal(VERHAAL[levelNummer], LEVELS[levelNummer].thema, function () {
+      laadLevel(levelNummer);
+    });
   } else if (toestand === "wachten") {
     startGolf();
   } else if (toestand === "verloren") {
@@ -1225,7 +1725,7 @@ knop.addEventListener("click", function () {
     levelNummer += 1;                     // klaar voor het volgende level
     gaNaarWereld();
   } else if (toestand === "gewonnen") {
-    gaNaarWereld();
+    startVerhaal(VERHAAL_EINDE, "bos", gaNaarWereld);
   }
 });
 
@@ -1246,7 +1746,9 @@ function controleerSpel() {
     golfNummer += 1;
     toestand = golfNummer === golven.length ? "gewonnen" : "wachten";
     if (toestand === "gewonnen") {        // bewaar je beste score
-      sterren[levelNummer] = Math.max(sterren[levelNummer], telSterren());
+      const oud = sterren[levelNummer];
+      sterren[levelNummer] = Math.max(oud, telSterren());
+      nieuweSterren = sterren[levelNummer] - oud;
       bewaarVoortgang();
     }
   }
@@ -1255,7 +1757,7 @@ function controleerSpel() {
     delete heldKeuzes[levelNummer];       // volgende keer 3 nieuwe helden
     speel(toestand);                      // "gewonnen" of "verloren"
     gekozenPlek = null;
-    heldGekozen = false;
+    opdracht = null;
     maakMenu();
   }
 }
@@ -1266,15 +1768,40 @@ function maakVijanden(tijd) {
   wachttijd -= tijd;
   if (wachtrij.length > 0 && wachttijd <= 0) {
     const soort = wachtrij.shift();       // pak de voorste uit de rij
-    const leven = VIJANDEN[soort].leven * level.sterkte * (1 + level.groei * golfNummer);
+    let leven = VIJANDEN[soort].leven * level.sterkte * (1 + level.groei * golfNummer);
+    if (VIJANDEN[soort].baas) {
+      leven *= level.baasSterkte;
+      melding = "Eindbaas: " + VIJANDEN[soort].baas + "!";
+      meldingTijd = 3;
+    }
     vijanden.push({
       soort: soort, x: pad[0].x, y: pad[0].y, doel: 1,
       leven: leven, maxLeven: leven,
       gelopen: 0,                         // hoeveel pixels hij al liep
       traag: 1, traagTijd: 0,             // voor de ijstoren
-      tegen: null, herladen: 0            // met wie hij vecht
+      tegen: null, herladen: 0,           // met wie hij vecht
+      hulpTijd: HULP_TIJD, hulpKeer: 0    // alleen voor een eindbaas
     });
     wachttijd = TIJD_TUSSEN;
+  }
+}
+
+// Een eindbaas roept af en toe 2 hulpjes. Die komen uit de grot.
+function laatBazenRoepen(tijd) {
+  for (const vijand of vijanden) {
+    const info = VIJANDEN[vijand.soort];
+    if (!info.baas || vriesTijd > 0 || vijand.hulpKeer >= HULP_KEER) {
+      continue;
+    }
+    vijand.hulpTijd -= tijd;
+    if (vijand.hulpTijd <= 0) {
+      vijand.hulpTijd = HULP_TIJD;
+      vijand.hulpKeer += 1;
+      wachtrij.push(info.roept, info.roept);
+      melding = info.baas + " roept hulp!";
+      meldingTijd = 1.5;
+      speel("baas");
+    }
   }
 }
 
@@ -1330,10 +1857,13 @@ function schiet(tijd) {
       continue;
     }
 
+    const info = gegevens(toren);
+    const heeftKracht = upgrades[toren.soort].kracht > 0;
+
     // Zoek de vijand binnen bereik die het verst op het pad is
     let doelwit = null;
     for (const vijand of vijanden) {
-      if (afstandTussen(toren, vijand) <= gegevens(toren).bereik) {
+      if (afstandTussen(toren, vijand) <= info.bereik) {
         if (doelwit === null || vijand.gelopen > doelwit.gelopen) {
           doelwit = vijand;
         }
@@ -1342,13 +1872,46 @@ function schiet(tijd) {
 
     if (doelwit !== null) {
       toren.hoek = Math.atan2(doelwit.y - toren.y, doelwit.x - toren.x);
-      toren.herladen = gegevens(toren).herladen;
+      toren.herladen = info.herladen;
+      toren.schoten = (toren.schoten ?? 0) + 1;
       speel(toren.soort);
-      kogels.push({ x: toren.x, y: toren.y - 15, doelwit: doelwit,
-                    soort: toren.soort, info: gegevens(toren),
-                    magisch: TORENS[toren.soort].magisch,
-                    ontploffing: TORENS[toren.soort].ontploffing });
+
+      const kogel = { x: toren.x, y: toren.y - 15, doelwit: doelwit,
+                      soort: toren.soort, info: info,
+                      magisch: TORENS[toren.soort].magisch,
+                      ontploffing: TORENS[toren.soort].ontploffing };
+      if (heeftKracht) {
+        geefKracht(kogel, toren.schoten);
+      }
+      kogels.push(kogel);
     }
+  }
+}
+
+// De speciale krachten uit het upgrademenu
+function geefKracht(kogel, schoten) {
+  // % geeft de rest van een deling. schoten % 4 is dus 0 bij schot 4, 8, 12...
+  if (kogel.soort === "boog" && schoten % 4 === 0) {
+    kogel.info = { ...kogel.info, schade: kogel.info.schade * 3 };
+    kogel.bijzonder = true;
+  } else if (kogel.soort === "kanon") {
+    kogel.ontploffing *= 1.4;
+  } else if (kogel.soort === "tover") {
+    kogel.ketting = true;
+  } else if (kogel.soort === "ijs" && schoten % 5 === 0) {
+    kogel.diepvries = true;
+    kogel.bijzonder = true;
+  }
+}
+
+// Kettingmagie: zoek nog een vijand vlak bij het doelwit
+function springDoor(kogel) {
+  const doelwit = kogel.doelwit;
+  const volgende = vijanden.find(vijand =>
+    vijand !== doelwit && vijand.leven > 0 && afstandTussen(vijand, doelwit) < 90);
+  if (volgende !== undefined) {
+    kogels.push({ ...kogel, x: doelwit.x, y: doelwit.y, doelwit: volgende, ketting: false,
+                  info: { ...kogel.info, schade: kogel.info.schade / 2 } });
   }
 }
 
@@ -1387,6 +1950,13 @@ function raak(kogel) {
     if (kogel.soort === "ijs") {
       doelwit.traag = kogel.info.traag;
       doelwit.traagTijd = 1.5;
+    }
+    if (kogel.diepvries) {                // een eindbaas bevriest niet helemaal
+      doelwit.traag = VIJANDEN[doelwit.soort].baas ? 0.3 : 0;
+      doelwit.traagTijd = 1;
+    }
+    if (kogel.ketting) {
+      springDoor(kogel);
     }
     doeSchade(doelwit, kogel.info.schade, kogel.magisch);
   }
@@ -1440,7 +2010,7 @@ function pakPowerup(powerup) {
 }
 
 // ============ DEEL 7B: de held en de soldaten ============
-// Allebei zijn ze een "strijder". Ze werken dus bijna hetzelfde.
+// Allebei zijn ze een "strijder", net als de krijgers. Ze werken dus bijna hetzelfde.
 
 // post = de plek waar hij naar teruggaat als er niets te vechten is
 function maakStrijder(soort, begin, post, info, toren = null) {
@@ -1450,6 +2020,7 @@ function maakStrijder(soort, begin, post, info, toren = null) {
     herladen: 0, tegenstander: null,
     terugTijd: 0,                         // hoe lang het duurt tot hij terug is
     onderweg: false,                      // alleen voor de held
+    blijft: Infinity,                     // alleen krijgers gaan na een tijdje weg
     gelopen: 0, kijkt: 1                  // kijkt: 1 = rechts, -1 = links
   };
 }
@@ -1459,11 +2030,15 @@ function dichtstePadNummer(plek) {
   return dichtsteNummer(plek, pad);
 }
 
-// Zet 3 soldaten op het pad, zo dicht mogelijk bij hun kazerne
+// Zet de soldaten op het pad, zo dicht mogelijk bij hun kazerne
 function maakSoldaten(toren) {
   strijders = strijders.filter(strijder => strijder.toren !== toren);
   const punt = pad[dichtstePadNummer(toren)];
-  for (const plek of [{ x: -16, y: -10 }, { x: 16, y: -8 }, { x: 0, y: 13 }]) {
+  const plekken = [{ x: -16, y: -10 }, { x: 16, y: -8 }, { x: 0, y: 13 }];
+  if (upgrades.kazerne.kracht > 0) {
+    plekken.push({ x: 0, y: -22 });       // de vierde soldaat
+  }
+  for (const plek of plekken) {
     const post = { x: punt.x + plek.x, y: punt.y + plek.y };
     strijders.push(maakStrijder("soldaat", toren, post, gegevens(toren), toren));
   }
@@ -1474,7 +2049,7 @@ function stuurHeld(plek) {
   held.post = { x: punt.x, y: punt.y };
   held.onderweg = true;                   // eerst lopen, dan pas vechten
   held.tegenstander = null;
-  heldGekozen = false;
+  opdracht = null;
   maakMenu();
 }
 
@@ -1583,6 +2158,14 @@ function werkStrijdersBij(tijd) {
     }
   }
   vijanden = vijanden.filter(vijand => vijand.leven > 0);
+
+  // Krijgers gaan weg als hun tijd om is, of als ze verslagen zijn
+  krijgerWacht = Math.max(krijgerWacht - tijd, 0);
+  for (const strijder of strijders) {
+    strijder.blijft -= tijd;
+  }
+  strijders = strijders.filter(strijder => strijder.soort !== "krijger"
+    || (strijder.blijft > 0 && strijder.leven > 0));
 }
 
 // De vijanden slaan terug
@@ -1614,6 +2197,106 @@ function laatVijandenSlaan(tijd) {
       }
     }
   }
+}
+
+// ============ DEEL 7C: de knoppen linksonder en de krijgers ============
+
+const HOEK_STRAAL = 30;        // hoe groot de ronde knoppen zijn
+const HOEKKNOPPEN = {
+  held:     { x: 40,  y: 600 },
+  krijgers: { x: 108, y: 600 }
+};
+
+// Kies wat de volgende klik op de kaart doet. Nog een keer klikken stopt het weer.
+function kiesOpdracht(soort) {
+  const magNiet = isAfgelopen() || (soort === "krijgers" && krijgerWacht > 0);
+  if (magNiet) {
+    return;
+  }
+  opdracht = opdracht === soort ? null : soort;
+  gekozenPlek = null;
+  maakMenu();
+}
+
+// Zet krijgers op het pad, zo dicht mogelijk bij de plek waar je klikte
+function roepKrijgers(plek) {
+  const punt = pad[dichtstePadNummer(plek)];
+  const sterker = 1 + levelNummer * KRIJGER_PER_LEVEL;
+  const info = { ...KRIJGER, leven: KRIJGER.leven * sterker, schade: KRIJGER.schade * sterker };
+  for (let i = 0; i < KRIJGER_AANTAL; i++) {
+    const post = { x: punt.x - 13 + i * 26, y: punt.y - 6 + i * 12 };
+    const krijger = maakStrijder("krijger", post, post, info);
+    krijger.blijft = KRIJGER_BLIJFT;
+    strijders.push(krijger);
+  }
+  krijgerWacht = KRIJGER_WACHT;
+  opdracht = null;
+  speel("krijgers");
+  maakMenu();
+}
+
+// Een ronde knop met een plaatje erin.
+// vol = welk deel van de gekleurde rand je ziet: 0 is niets, 1 is helemaal rond
+function tekenHoekKnop(soort, tekening, vol, kleur, wachttijd) {
+  const { x, y } = HOEKKNOPPEN[soort];
+  const gekozen = opdracht === soort;
+  const muisErop = afstandTussen(muis, { x, y }) <= HOEK_STRAAL;
+  cirkel(x, y, HOEK_STRAAL, gekozen ? "white" : "#3b2411");
+  cirkel(x, y, HOEK_STRAAL - 3, "#14233f");
+  pen.strokeStyle = kleur;
+  pen.lineWidth = 4;
+  pen.beginPath();
+  pen.arc(x, y, HOEK_STRAAL - 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * vol);
+  pen.stroke();
+  cirkel(x, y, HOEK_STRAAL - 7, muisErop || gekozen ? "#ffe9a0" : "#d9b77a");
+
+  pen.save();
+  pen.beginPath();
+  pen.arc(x, y, HOEK_STRAAL - 7, 0, Math.PI * 2);
+  pen.clip();                             // alles buiten de cirkel valt weg
+  pen.translate(x, y);
+  tekening();
+  pen.restore();
+
+  if (wachttijd > 0) {                    // donker, met de seconden erin
+    cirkel(x, y, HOEK_STRAAL - 7, "rgba(0, 0, 0, 0.65)");
+    pen.fillStyle = "white";
+    pen.font = "bold 22px sans-serif";
+    pen.textAlign = "center";
+    pen.fillText(Math.ceil(wachttijd), x, y + 8);
+  }
+}
+
+function tekenHoekKnoppen() {
+  const heldWacht = held.leven > 0 ? 0 : held.terugTijd;
+  tekenHoekKnop("held", function () {
+    pen.translate(0, 5);
+    pen.scale(1.15, 1.15);
+    TEKEN_STRIJDER[gekozenHeld](0, false);
+  }, Math.max(held.leven, 0) / held.info.leven, "#5cc8ff", heldWacht);
+
+  tekenHoekKnop("krijgers", function () {
+    for (const kant of [-1, 1]) {
+      pen.save();
+      pen.translate(kant * 9, 5);
+      pen.scale(kant * 0.9, 0.9);
+      TEKEN_STRIJDER.krijger(0, false);
+      pen.restore();
+    }
+  }, 1 - krijgerWacht / KRIJGER_WACHT, "#ffd84a", krijgerWacht);
+}
+
+// Laat met een ring zien waar je held of je krijgers terechtkomen
+function tekenDoel() {
+  if (opdracht === null) {
+    return;
+  }
+  const punt = pad[dichtstePadNummer(muis)];
+  pen.strokeStyle = "white";
+  pen.lineWidth = 3;
+  pen.beginPath();
+  pen.ellipse(punt.x, punt.y + 6, 24, 13, 0, 0, Math.PI * 2);
+  pen.stroke();
 }
 
 // ============ DEEL 8: torens, vijanden en teksten tekenen ============
@@ -2007,6 +2690,23 @@ const TEKEN_STRIJDER = {
     cirkel(-8, 2, 3, "#e8c15a");
   },
 
+  krijger(zwaai, slaat) {
+    vak(-6, 8, 5, 8 + zwaai * 2, "#3b2b1c");          // benen
+    vak(1, 8, 5, 8 - zwaai * 2, "#3b2b1c");
+    vak(-8, -4, 16, 13, "#3f8f4a");                   // groene tuniek
+    vak(-8, 4, 16, 3, "#5a3a1c");
+    cirkel(0, -10, 8, "#f0c49a");                     // gezicht
+    vorm("#a8542a", -9, -9, -9, -18, 0, -20, 9, -18, 8, -13, -4, -13);   // rood haar
+    vak(-9, -14, 17, 3, "#ffd84a");                   // gele hoofdband
+    cirkel(4, -8, 1.3, "black");
+    pen.save();
+    pen.translate(8, 2);
+    pen.rotate(slaat ? 1.2 : 0);
+    vak(-1, -17, 3, 22, "#7a4a21");                   // bijl
+    vorm("#cfd8e2", 1, -18, 9, -21, 10, -8, 1, -11);
+    pen.restore();
+  },
+
   koning(zwaai, slaat) {
     vorm("#c22334", -5, -8, -18 - zwaai * 2, 15, -2, 13, 6, -6);  // cape
     vak(-8, 8, 7, 10 + zwaai * 2, "#6a4a1c");         // benen
@@ -2166,14 +2866,16 @@ const TEKEN_STRIJDER = {
 };
 
 function tekenStrijder(strijder) {
-  if (strijder.leven <= 0) {
+  // Krijgers knipperen in hun laatste 2 seconden
+  const knippert = strijder.blijft < 2 && Math.floor(strijder.blijft * 6) % 2 === 1;
+  if (strijder.leven <= 0 || knippert) {
     return;
   }
   pen.save();
   pen.translate(strijder.x, strijder.y);
   if (strijder === held) {                // gele ring onder de held
-    pen.strokeStyle = heldGekozen ? "white" : "#ffd84a";
-    pen.lineWidth = heldGekozen ? 4 : 2;
+    pen.strokeStyle = opdracht === "held" ? "white" : "#ffd84a";
+    pen.lineWidth = opdracht === "held" ? 4 : 2;
     pen.beginPath();
     pen.ellipse(0, 18, 19, 8, 0, 0, Math.PI * 2);
     pen.stroke();
@@ -2191,6 +2893,16 @@ function tekenStrijder(strijder) {
   const breed = strijder === held ? 36 : 24;
   vak(-breed / 2, -hoogte, breed, 5, "#14233f");
   vak(-breed / 2, -hoogte, breed * strijder.leven / strijder.info.leven, 5, "#5cc8ff");
+  if (strijder === held) {                // zo zie je altijd waar jij bent
+    pen.font = "bold 14px sans-serif";
+    pen.textAlign = "center";
+    pen.lineWidth = 4;
+    pen.lineJoin = "round";
+    pen.strokeStyle = "#3b2411";
+    pen.strokeText("Jij", 0, -hoogte - 5);
+    pen.fillStyle = "#ffe14a";
+    pen.fillText("Jij", 0, -hoogte - 5);
+  }
   pen.restore();
 }
 
@@ -2288,6 +3000,13 @@ const KOGEL_KLEUR = { boog: "#4a2a10", kanon: "black", tover: "#e65cff", ijs: "#
                       vuur: "#ff7a1a" };
 
 function teken() {
+  if (scherm === "verhaal") {
+    tekenVerhaal();
+    return;
+  }
+  if (scherm === "upgrades") {
+    return;                               // dat menu is gewone HTML, zie deel 4B
+  }
   if (scherm === "wereld") {
     tekenWereld();
     return;
@@ -2298,6 +3017,7 @@ function teken() {
   for (const plek of bouwplekken) {
     tekenPlek(plek);
   }
+  tekenDoel();
   // Wie lager op de kaart staat, tekenen we later. Zo staat hij vooraan.
   const figuren = [...vijanden, ...strijders].sort((a, b) => a.y - b.y);
   for (const figuur of figuren) {
@@ -2308,6 +3028,9 @@ function teken() {
     }
   }
   for (const kogel of kogels) {
+    if (kogel.bijzonder) {
+      cirkel(kogel.x, kogel.y, 9, "#ffe14a");      // gouden gloed
+    }
     cirkel(kogel.x, kogel.y, kogel.ontploffing > 0 ? 8 : 5, KOGEL_KLEUR[kogel.soort]);
   }
   for (const knal of knallen) {
@@ -2339,6 +3062,17 @@ function teken() {
     pen.fillText(melding, 480, 100);
   }
 
+  // Grote levensbalk voor de eindbaas
+  const baas = vijanden.find(vijand => VIJANDEN[vijand.soort].baas);
+  if (baas !== undefined) {
+    vak(372, 10, 436, 44, "#3b2411");
+    vak(380, 32, 420, 14, "#3c1414");
+    vak(380, 32, 420 * Math.max(baas.leven, 0) / baas.maxLeven, 14, "#e0362a");
+    pen.font = "bold 15px sans-serif";
+    pen.fillStyle = "#fff3cf";
+    pen.fillText(VIJANDEN[baas.soort].baas, 590, 27);
+  }
+
   // Houten bord met goud, levens en golf
   const golfTekst = Math.min(golfNummer + 1, golven.length) + "/" + golven.length;
   vak(12, 10, 306, 44, "#3b2411");
@@ -2350,6 +3084,9 @@ function teken() {
   pen.fillText("💰 " + goud, 26, 40);
   pen.fillText("❤️ " + levens, 122, 40);
   pen.fillText("Golf " + golfTekst, 218, 40);
+
+  tekenHoekKnoppen();
+  pen.textAlign = "left";
 
   if (isAfgelopen()) {
     vak(0, 0, canvas.width, canvas.height, "rgba(0, 0, 0, 0.6)");
@@ -2371,31 +3108,52 @@ function teken() {
 // Zet de juiste tekst op de knoppen en maak te dure knoppen grijs
 function werkKnoppenBij() {
   const inSpel = scherm === "spel";
+  canvas.hidden = scherm === "upgrades";
+  upgradeMenu.hidden = scherm !== "upgrades";
   kaartKnop.hidden = !inSpel;
+  overslaanKnop.hidden = scherm !== "verhaal";
+  snelKnop.hidden = !inSpel;
+  upgradeKnop.hidden = scherm !== "wereld";
   heldKnop.hidden = !inSpel || isAfgelopen();
+  krijgerKnop.hidden = !inSpel || isAfgelopen();
+  snelKnop.textContent = "⏩ Snelheid: " + spelSnelheid + "x";
+  upgradeKnop.textContent = "⭐ Upgrades (" + sterrenOver() + " over)";
 
   if (!inSpel) {
     knop.disabled = false;
-    knop.textContent = "Speel level " + (levelNummer + 1);
+    if (scherm === "wereld") {
+      knop.textContent = "Speel level " + (levelNummer + 1);
+    } else {
+      knop.textContent = scherm === "verhaal" ? "Verder" : "Terug naar de kaart";
+    }
     return;
   }
 
   knop.disabled = toestand === "golf";
   if (toestand === "wachten") {
-    knop.textContent = "Start golf " + (golfNummer + 1);
+    knop.textContent = isBaasGolf(golven[golfNummer]) ? "⚔️ Start eindbaas!"
+      : "Start golf " + (golfNummer + 1);
   } else if (toestand === "golf") {
     knop.textContent = "Golf " + (golfNummer + 1) + " is bezig";
   } else if (toestand === "verloren") {
     knop.textContent = "Opnieuw proberen";
   } else {
-    knop.textContent = levelNummer < LEVELS.length - 1 ? "Verder" : "Alles gehaald!";
+    knop.textContent = levelNummer < LEVELS.length - 1 ? "Verder" : "Bekijk het einde";
   }
   if (held.leven > 0) {
-    heldKnop.textContent = heldGekozen ? "Klik nu op de kaart"
-      : "Stuur je held (❤️ " + Math.ceil(held.leven) + ")";
+    heldKnop.textContent = opdracht === "held" ? "Klik nu op de kaart"
+      : "Loop en vecht (❤️ " + Math.ceil(held.leven) + ")";
   } else {
-    heldKnop.textContent = "Held terug over " + Math.ceil(held.terugTijd) + " sec";
+    heldKnop.textContent = "Je bent terug over " + Math.ceil(held.terugTijd) + " sec";
   }
+  if (opdracht === "krijgers") {
+    krijgerKnop.textContent = "Klik nu op de kaart";
+  } else if (krijgerWacht > 0) {
+    krijgerKnop.textContent = "Krijgers over " + Math.ceil(krijgerWacht) + " sec";
+  } else {
+    krijgerKnop.textContent = "Roep " + KRIJGER_AANTAL + " krijgers";
+  }
+  krijgerKnop.disabled = krijgerWacht > 0 || isAfgelopen();
   for (const koop of koopKnoppen) {
     koop.knop.disabled = goud < koop.prijs;
   }
@@ -2886,9 +3644,8 @@ function tekenKasteelToren(x, y) {
   vorm("#3a64bd", x - 21, y - 82, x, y - 122, x + 2, y - 82);
 }
 
-function tekenKasteel() {
-  const x = pad[pad.length - 1].x;                 // aan het eind van het pad
-  const y = pad[pad.length - 1].y - 18;
+// (x, y) is de onderkant van de poort
+function tekenKasteel(x, y) {
   ovaal(x, y + 4, 72, 14, "rgba(20, 45, 10, 0.4)");
   vak(x - 50, y - 62, 100, 64, "#454a57");         // muur
   vak(x - 48, y - 60, 96, 60, "#98a0af");
@@ -2939,7 +3696,8 @@ function tekenKaart() {
       tekenBloemen();
     }
     tekenDingen();
-    tekenKasteel();
+    const eind = pad[pad.length - 1];              // het kasteel staat aan het eind
+    tekenKasteel(eind.x, eind.y - 18);
   });
 }
 
@@ -3082,7 +3840,7 @@ function tekenWereld() {
   });
 
   // Houten bord met de titel
-  const totaal = sterren.reduce((som, aantal) => som + aantal, 0);   // tel alles op
+  const totaal = telOp(sterren);
   vak(12, 10, 306, 62, "#3b2411");
   vak(15, 13, 300, 56, "#7a4f29");
   vak(15, 13, 300, 4, "#96683a");
@@ -3092,6 +3850,249 @@ function tekenWereld() {
   pen.fillText("Eiland " + (eiland + 1) + ": kies een level", 28, 40);
   pen.font = "16px sans-serif";
   pen.fillText("Sterren: " + totaal + " van de " + LEVELS.length * 3, 28, 60);
+}
+
+// ============ DEEL 9C: de tussenfilmpjes ============
+
+let verhaal = null;            // het filmpje dat nu speelt
+let verhaalRegel = 0;          // welke tekst je nu ziet
+let verhaalLetters = 0;        // hoeveel letters er al in beeld staan
+let verhaalTijd = 0;           // seconden sinds het begin
+let schurkTijd = 0;            // seconden sinds de schurken opkwamen
+let naVerhaal = null;          // de functie die we na het filmpje aanroepen
+
+const LETTERS_PER_SECONDE = 45;
+const GROND_Y = 455;           // hier staan de figuren met hun voeten
+
+// Ook het decor tekenen we maar 1 keer
+const decor = document.createElement("canvas");
+decor.width = canvas.width;
+decor.height = canvas.height;
+
+function startVerhaal(nieuwVerhaal, themaNaam, daarna) {
+  verhaal = nieuwVerhaal;
+  naVerhaal = daarna;
+  verhaalRegel = 0;
+  verhaalLetters = 0;
+  verhaalTijd = 0;
+  schurkTijd = 0;
+  scherm = "verhaal";
+  tekenDecor(themaNaam);
+  maakMenu();
+}
+
+function stopVerhaal() {
+  const daarna = naVerhaal;
+  verhaal = null;
+  daarna();
+}
+
+overslaanKnop.addEventListener("click", stopVerhaal);
+
+// Geeft [wie, tekst] van de regel die nu in beeld is
+function huidigeRegel() {
+  const [wie, tekst] = verhaal.tekst[verhaalRegel];
+  return [wie, tekst === KREET ? HELDEN[gekozenHeld].kreet : tekst];
+}
+
+// Een klik maakt eerst de zin af. Daarna ga je naar de volgende zin.
+function gaVerderInVerhaal() {
+  const lengte = huidigeRegel()[1].length;
+  if (verhaalLetters < lengte) {
+    verhaalLetters = lengte;
+  } else if (verhaalRegel < verhaal.tekst.length - 1) {
+    verhaalRegel += 1;
+    verhaalLetters = 0;
+  } else {
+    stopVerhaal();
+  }
+}
+
+// Met de spatiebalk of Enter kun je ook verder
+document.addEventListener("keydown", function (gebeurtenis) {
+  const opKnop = gebeurtenis.target instanceof HTMLButtonElement;
+  if (scherm === "verhaal" && !opKnop && [" ", "Enter"].includes(gebeurtenis.key)) {
+    gebeurtenis.preventDefault();
+    gaVerderInVerhaal();
+  }
+});
+
+// Schurken komen op vlak voordat de eerste van hen gaat praten
+function schurkenInBeeld() {
+  const eerste = verhaal.tekst.findIndex(([wie]) => verhaal.schurken.includes(wie));
+  return eerste !== -1 && verhaalRegel >= eerste;
+}
+
+function werkVerhaalBij(tijd) {
+  verhaalTijd += tijd;
+  if (schurkenInBeeld()) {
+    if (schurkTijd === 0) {
+      const isBaas = VIJANDEN[verhaal.schurken[0]].baas !== undefined;
+      speel(isBaas ? "baas" : "hoorn");
+    }
+    schurkTijd += tijd;
+  }
+  if (verhaalLetters < huidigeRegel()[1].length) {
+    verhaalLetters += LETTERS_PER_SECONDE * tijd;
+    speel("praat");
+  }
+}
+
+function tekenDecor(themaNaam) {
+  toeval = 31;
+  thema = THEMAS[themaNaam];
+  const [boven, onder] = LUCHT[themaNaam];
+  const donker = ["kerkhof", "kristal", "maan", "sterren", "robotstad"].includes(themaNaam);
+
+  tekenOp(decor, function () {
+    const lucht = pen.createLinearGradient(0, 0, 0, 390);
+    lucht.addColorStop(0, boven);
+    lucht.addColorStop(1, onder);
+    vak(0, 0, 960, 640, lucht);
+    if (donker) {                         // sterren en een maan
+      for (let i = 0; i < 70; i++) {
+        cirkel(vastToeval(0, 960), vastToeval(40, 330), vastToeval(0.7, 2.2), "#fff6cf");
+      }
+    }
+    cirkel(770, 130, 46, "rgba(255, 246, 207, 0.25)");
+    cirkel(770, 130, 34, donker ? "#f4efd8" : "#ffe98a");
+
+    // Heuvels in de verte, daarna de grond
+    ovaal(180, 420, 330, 95, thema.gras[2]);
+    ovaal(720, 425, 420, 80, thema.gras[2]);
+    vak(0, 385, 960, 255, thema.gras[0]);
+    tekenKasteel(105, 398);
+
+    // Een rij bomen (of iets anders) achteraan
+    for (let x = 215; x < 980; x += 52) {
+      TEKEN_DING[kiesUit(thema.dingen)](x + vastToeval(-14, 14), 400 + vastToeval(-4, 12),
+                                       vastToeval(1.3, 1.9));
+    }
+    vak(0, 425, 960, 60, thema.pad[0]);   // het pad waar iedereen op staat
+    vak(0, 429, 960, 52, thema.pad[1]);
+    vak(0, 440, 960, 28, thema.pad[2]);
+    for (let i = 0; i < 90; i++) {
+      ovaal(vastToeval(0, 960), vastToeval(433, 478), vastToeval(2, 5), 2, thema.pad[3 + i % 2]);
+    }
+  });
+}
+
+// Uil Oehoe, je slimme hulpje
+function tekenUil(zwaai) {
+  vorm("#7a5230", -9, -2, -28, -10 - zwaai * 9, -24, 4 - zwaai * 3, -9, 8);      // vleugels
+  vorm("#7a5230", 9, -2, 28, -10 - zwaai * 9, 24, 4 - zwaai * 3, 9, 8);
+  ovaal(0, 2, 12, 15, "#a3713f");
+  ovaal(0, 6, 8, 10, "#ead2a4");
+  vorm("#7a5230", -12, -10, -13, -23, -3, -15);                                  // oortjes
+  vorm("#7a5230", 12, -10, 13, -23, 3, -15);
+  ovaal(0, -9, 12, 9, "#a3713f");
+  for (const x of [-5, 5]) {
+    cirkel(x, -10, 5.5, "white");
+    cirkel(x, -10, 2.8, "black");
+    cirkel(x + 1, -11, 1, "white");
+  }
+  vorm("#ffb02e", -2.5, -6, 2.5, -6, 0, -1);
+}
+
+// Teken een figuur groot in beeld. y is de plek van de voeten.
+function tekenFiguur(tekening, x, y, grootte, zwaai, praat) {
+  const sprong = praat ? Math.abs(Math.sin(verhaalTijd * 9)) * 5 : 0;
+  ovaal(x, y, 14 * grootte, 4 * grootte, SCHADUW);
+  pen.save();
+  pen.translate(x, y - 18 * grootte - sprong);
+  pen.scale(grootte, grootte);
+  tekening(zwaai, false);
+  pen.restore();
+}
+
+// Knip een lange tekst in regels die in het tekstvak passen
+function maakRegels(tekst, breedte) {
+  const regels = [];
+  let regel = "";
+  for (const woord of tekst.split(" ")) {
+    if (regel !== "" && pen.measureText(regel + " " + woord).width > breedte) {
+      regels.push(regel);
+      regel = woord;
+    } else {
+      regel = regel === "" ? woord : regel + " " + woord;
+    }
+  }
+  regels.push(regel);
+  return regels;
+}
+
+function naamVan(wie) {
+  if (wie === "held") {
+    return "Jij, " + HELDEN[gekozenHeld].naam;
+  }
+  if (wie === "uil") {
+    return "Uil Oehoe";
+  }
+  const namen = { zwarteridder: "Zwarte ridder" };
+  return VIJANDEN[wie].baas ?? namen[wie] ?? wie[0].toUpperCase() + wie.slice(1);
+}
+
+function tekenVerhaal() {
+  const [wie, tekst] = huidigeRegel();
+  const klaar = verhaalLetters >= tekst.length;
+  pen.drawImage(decor, 0, 0);
+
+  // Jij komt van links aanlopen
+  const heldX = Math.min(-80 + verhaalTijd * 260, 300);
+  const heldZwaai = heldX < 300 ? Math.sin(verhaalTijd * 12) : 0;
+  tekenFiguur(TEKEN_STRIJDER[gekozenHeld], heldX, GROND_Y, 3, heldZwaai, wie === "held" && !klaar);
+
+  // De schurken komen van rechts. De achterste tekenen we eerst.
+  if (schurkenInBeeld()) {
+    for (let i = verhaal.schurken.length - 1; i >= 0; i--) {
+      const soort = verhaal.schurken[i];
+      const doelX = 650 + i * 170;
+      const x = Math.max(1060 + i * 170 - schurkTijd * 420, doelX);
+      const zwaai = Math.sin(verhaalTijd * (x > doelX ? 12 : 2.5));
+      const grootte = VIJANDEN[soort].baas ? 3.6 : 2.8;
+      tekenFiguur(TEKEN_VIJAND[soort], x, GROND_Y, grootte, zwaai, wie === soort && !klaar);
+    }
+  }
+
+  // De uil vliegt boven je hoofd
+  if (verhaal.tekst.some(([naam]) => naam === "uil")) {
+    pen.save();
+    pen.translate(Math.min(-140 + verhaalTijd * 300, 440), 215 + Math.sin(verhaalTijd * 2.5) * 9);
+    pen.scale(2, 2);
+    tekenUil(Math.sin(verhaalTijd * 9));
+    pen.restore();
+  }
+
+  // Zwarte balken, net als in een film
+  vak(0, 0, 960, 34, "black");
+  vak(0, 484, 960, 156, "black");
+
+  // Het tekstvak
+  vak(30, 500, 900, 122, "#3b2411");
+  vak(34, 504, 892, 114, "#fff3cf");
+  pen.textAlign = "left";
+  if (wie !== "verteller") {
+    pen.font = "bold 20px sans-serif";
+    const naam = naamVan(wie);
+    const kleur = wie === "held" ? "#2f64c4" : wie === "uil" ? "#7a5230" : "#a8242f";
+    vak(50, 484, pen.measureText(naam).width + 28, 32, kleur);
+    pen.fillStyle = "white";
+    pen.fillText(naam, 64, 507);
+  }
+  pen.fillStyle = "#3b2411";
+  // Op een telefoon is het spel klein in beeld, dus daar zijn de letters groter
+  const opTelefoon = canvas.clientWidth < 600;
+  const grootte = opTelefoon ? 34 : 24;
+  const regelHoogte = opTelefoon ? 35 : 32;
+  pen.font = (wie === "verteller" ? "italic " : "") + grootte + "px sans-serif";
+  let over = Math.floor(verhaalLetters);  // zoveel letters mogen we nog tekenen
+  maakRegels(tekst, 840).forEach(function (regel, i) {
+    pen.fillText(regel.slice(0, Math.max(over, 0)), 56, (opTelefoon ? 541 : 546) + i * regelHoogte);
+    over -= regel.length + 1;
+  });
+  if (klaar && Math.floor(verhaalTijd * 2) % 2 === 0) {      // knipperend pijltje
+    vorm("#a8242f", 890, 592, 912, 592, 901, 606);
+  }
 }
 
 // ============ DEEL 10: geluid ============
@@ -3163,6 +4164,8 @@ const GELUIDEN = {
   tover() { toon("sine", 500, 1300, 0.2, 0.35); },
   ijs()   { toon("sine", 2200, 1500, 0.15, 0.2); toon("sine", 2900, 2300, 0.12, 0.12, 0.05); },
   vuur()  { ruis(1500, 0.25, 0.4); toon("sawtooth", 300, 120, 0.2, 0.2); },
+  praat() { toon("triangle", 420, 360, 0.04, 0.12); },
+  baas()  { toon("sawtooth", 90, 55, 0.9, 0.7); toon("sawtooth", 135, 80, 0.9, 0.4, 0.1); },
   knal()  { ruis(500, 0.35, 1); toon("sine", 90, 35, 0.3, 0.9); },
   plof()  { toon("square", 260, 80, 0.12, 0.2); },
   zwaard() { toon("square", 1900, 1300, 0.05, 0.12); },
@@ -3170,6 +4173,7 @@ const GELUIDEN = {
   bouwen()  { toon("square", 180, 120, 0.07, 0.35); toon("square", 240, 160, 0.07, 0.35, 0.12); },
   powerup() { toon("triangle", 660, 660, 0.12, 0.6); toon("triangle", 990, 990, 0.25, 0.6, 0.1); },
   hoorn()   { toon("sawtooth", 196, 196, 0.3, 0.35); toon("sawtooth", 294, 294, 0.6, 0.35, 0.28); },
+  krijgers() { toon("sawtooth", 262, 262, 0.12, 0.3); toon("sawtooth", 392, 392, 0.25, 0.3, 0.12); },
   gewonnen() {
     toon("triangle", 523, 523, 0.2, 0.7);
     toon("triangle", 659, 659, 0.2, 0.7, 0.18);
@@ -3199,7 +4203,7 @@ function speel(naam) {
 // ============ DEEL 11: de game-loop ============
 
 function werkSpelBij(tijd) {
-  if (scherm === "wereld") {
+  if (scherm !== "spel") {
     return;
   }
   meldingTijd -= tijd;
@@ -3213,6 +4217,7 @@ function werkSpelBij(tijd) {
   }
 
   maakVijanden(tijd);
+  laatBazenRoepen(tijd);
   laatVijandenSlaan(tijd);
   beweegVijanden(tijd);
   schiet(tijd);
@@ -3237,7 +4242,13 @@ function gameLoop(nu) {
   const tijd = Math.min(Math.max(nu - vorigeTijd, 0) / 1000, 0.1);
   vorigeTijd = nu;
 
-  werkSpelBij(tijd);
+  if (scherm === "verhaal") {
+    werkVerhaalBij(tijd);
+  }
+  // Bij 2x snelheid zetten we per beeld gewoon 2 stappen
+  for (let i = 0; i < spelSnelheid; i++) {
+    werkSpelBij(tijd);
+  }
   teken();
   werkKnoppenBij();
   requestAnimationFrame(gameLoop);
