@@ -15,7 +15,7 @@
   .gekozen { outline: 4px solid #ffd84a; }
 
   /* Het spel vult het hele scherm. De grootte rekenen we uit in pasSchermAan(). */
-  #spelVak { position: relative; }
+  #spelVak { position: relative; container-type: inline-size; }
   #spel { display: block; }
 
   /* Borden die over het spel heen liggen */
@@ -35,9 +35,15 @@
   .speel { font-size: 20px; font-weight: bold; background: #f0a830; border: 3px solid #3b2411; }
 
   /* Knoppen op de wereldkaart en bij de filmpjes */
-  #wereldKnoppen:not([hidden]) { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; }
-  #wereldKnoppen button, #overslaanKnop { width: auto; margin: 0; padding: 9px 14px; color: #fff3cf;
-    background: #7a4f29; border: 3px solid #3b2411; font-weight: bold; }
+  /* cqw = een deel van de breedte van het spel. Zo past alles altijd naast elkaar. */
+  #wereldKnoppen:not([hidden]) { position: absolute; top: 1cqw; left: 1cqw; right: 1cqw; display: flex;
+    gap: 0.6em; align-items: stretch; font-size: min(1.5cqw, 17px); }
+  #wereldKnoppen button, #overslaanKnop, #wereldTitel { width: auto; margin: 0; padding: 0.6em 0.9em;
+    box-sizing: border-box; color: #fff3cf; background: #7a4f29; border: 3px solid #3b2411;
+    font-weight: bold; white-space: nowrap; }
+  #wereldKnoppen button { font-size: 1em; }
+  #wereldTitel { margin-right: auto; line-height: 1.3; }
+  #wereldTitel small { display: block; font-size: 0.85em; font-weight: normal; }
   #wereldKnoppen button:hover, #overslaanKnop:hover { background: #a8713a; }
   #overslaanKnop { position: absolute; top: 12px; right: 12px; }
 
@@ -63,7 +69,9 @@
   .telefoon #paneel[inert] { opacity: 0.4; }
   .telefoon { justify-content: flex-start; }
   .telefoon .overSpel, .telefoon #upgradeMenu:not([hidden]) { position: fixed; }
-  .telefoon #wereldKnoppen:not([hidden]) { top: 100%; left: 0; right: 0; flex-direction: column; padding: 12px; }
+  .telefoon #wereldKnoppen:not([hidden]) { top: 100%; left: 0; right: 0; flex-direction: column; padding: 12px;
+    gap: 8px; font-size: 16px; }
+  .telefoon #wereldTitel { margin: 0; text-align: center; }
   .telefoon #wereldKnoppen button { padding: 12px; }
   .telefoon #overslaanKnop { top: 100%; left: 12px; right: 12px; margin-top: 12px; }
   .telefoon .rij { grid-template-columns: 1fr; }
@@ -91,7 +99,7 @@
 </div>
 
 <script>
-// Tower defense - stap 18: twee paden met twee eindbazen, en meer vijanden
+// Tower defense - stap 19: sterkere vijanden per eiland, en nette knoppen op de wereldkaart
 //
 // Inhoud (zoek met Ctrl+F):
 //   DEEL 1: instellingen
@@ -770,7 +778,7 @@ const LEVELS = [
   {
     // Level 11
     naam: "Het palmenstrand", thema: "strand",
-    goud: 170, drukte: 1.35, groei: 0.1, baasSterkte: 1.4,
+    goud: 170, drukte: 1.35, groei: 0.1, baasSterkte: 1.3,
     pad: [[400, -40], [385, 70], [210, 125], [115, 245], [215, 350], [140, 465],
       [270, 555], [430, 480], [590, 555], [750, 480], [700, 355], [820, 250],
       [760, 130], [645, 170], [640, 290], [530, 335]],
@@ -793,7 +801,7 @@ const LEVELS = [
   {
     // Level 12
     naam: "De jungle", thema: "jungle",
-    goud: 170, drukte: 1.6, groei: 0.1, baasSterkte: 1.6,
+    goud: 170, drukte: 1.6, groei: 0.1, baasSterkte: 1.5,
     pad: [[480, 680], [470, 570], [270, 540], [115, 450], [200, 340], [480, 345],
       [760, 365], [865, 260], [740, 160], [500, 175], [340, 205], [225, 240]],
     rivier: [[640, -40], [615, 120], [640, 260], [605, 400], [650, 520], [640, 690]],
@@ -815,7 +823,7 @@ const LEVELS = [
   {
     // Level 13
     naam: "De oude tempel", thema: "tempel",
-    goud: 170, drukte: 1.55, groei: 0.1, baasSterkte: 1.6,
+    goud: 170, drukte: 1.55, groei: 0.1, baasSterkte: 1.5,
     pad: [[860, -40], [860, 97], [852, 127], [822, 135], [688, 135], [658, 143],
       [650, 173], [650, 262], [642, 292], [612, 300], [468, 300], [438, 292],
       [430, 262], [430, 173], [422, 143], [392, 135], [228, 135], [198, 143],
@@ -840,7 +848,7 @@ const LEVELS = [
   {
     // Level 14
     naam: "De bloesemvallei", thema: "bloesem",
-    goud: 180, drukte: 1.85, groei: 0.1, baasSterkte: 2.1,
+    goud: 180, drukte: 1.85, groei: 0.1, baasSterkte: 2,
     pad: [[-40, 200], [120, 210], [180, 340], [140, 470], [290, 555], [450, 480],
       [590, 340], [640, 200], [520, 105], [395, 200], [440, 340], [570, 480],
       [720, 545], [870, 510]],
@@ -863,7 +871,7 @@ const LEVELS = [
   {
     // Level 15
     naam: "Het koraalrif", thema: "koraal",
-    goud: 190, drukte: 1.6, groei: 0.1, baasSterkte: 2.5,
+    goud: 190, drukte: 1.6, groei: 0.1, baasSterkte: 2.4,
     pad: [[1000, 130], [840, 140], [770, 290], [800, 450], [670, 555], [550, 440],
       [580, 250], [460, 125], [335, 240], [370, 430], [270, 545], [150, 470],
       [130, 320]],
@@ -886,7 +894,7 @@ const LEVELS = [
   {
     // Level 16
     naam: "Snoepland", thema: "snoep",
-    goud: 180, drukte: 1.35, groei: 0.1, baasSterkte: 1.4,
+    goud: 180, drukte: 1.35, groei: 0.1, baasSterkte: 1.3,
     pad: [[480, 680], [465, 590], [310, 480], [165, 340], [165, 190], [290, 110],
       [420, 140], [480, 235], [540, 140], [670, 110], [795, 190], [795, 340],
       [690, 470], [580, 510], [480, 470]],
@@ -909,7 +917,7 @@ const LEVELS = [
   {
     // Level 17
     naam: "Het wolkenrijk", thema: "wolken",
-    goud: 180, drukte: 1.6, groei: 0.1, baasSterkte: 1.7,
+    goud: 180, drukte: 1.6, groei: 0.1, baasSterkte: 1.6,
     pad: [[-40, 480], [70, 460], [200, 330], [330, 180], [440, 110], [520, 180],
       [450, 310], [320, 450], [340, 560], [470, 565], [600, 460], [730, 400],
       [850, 350], [855, 245]],
@@ -932,7 +940,7 @@ const LEVELS = [
   {
     // Level 18
     naam: "Robotstad", thema: "robotstad",
-    goud: 190, drukte: 1.85, groei: 0.1, baasSterkte: 2.1,
+    goud: 190, drukte: 1.85, groei: 0.1, baasSterkte: 2,
     pad: [[1000, 110], [895, 110], [789, 110], [684, 110], [579, 110], [473, 110],
       [368, 110], [338, 118], [330, 148], [330, 212], [338, 242], [368, 250],
       [476, 250], [585, 250], [694, 250], [802, 250], [832, 258], [840, 288],
@@ -959,7 +967,7 @@ const LEVELS = [
   {
     // Level 19
     naam: "De maan", thema: "maan",
-    goud: 190, drukte: 1.65, groei: 0.1, baasSterkte: 2,
+    goud: 190, drukte: 1.65, groei: 0.1, baasSterkte: 1.9,
     pad: [[640, -40], [590, 70], [380, 105], [220, 210], [155, 360], [230, 500],
       [400, 575], [590, 570], [690, 480], [560, 430], [420, 390], [385, 280],
       [480, 195], [630, 190], [720, 280], [830, 310]],
@@ -982,7 +990,7 @@ const LEVELS = [
   {
     // Level 20
     naam: "Het sterrenkasteel", thema: "sterren",
-    goud: 200, drukte: 1.7, groei: 0.1, baasSterkte: 1.7,
+    goud: 200, drukte: 1.6, groei: 0.1, baasSterkte: 1.4,
     pad: [[-40, 330], [90, 320], [130, 200], [250, 120], [390, 140], [420, 250],
       [310, 330], [170, 390], [200, 510], [350, 550], [480, 490], [610, 450], [720, 510],
       [850, 420]],
@@ -1007,7 +1015,7 @@ const LEVELS = [
   {
     // Level 21
     naam: "Het oerwoud", thema: "oerwoud",
-    goud: 200, drukte: 1.2, groei: 0.1, baasSterkte: 1.5,
+    goud: 200, drukte: 1.2, groei: 0.1, baasSterkte: 1.3,
     pad: [[700, -40], [690, 80], [820, 200], [840, 370], [700, 450], [565, 360],
       [550, 200], [420, 105], [270, 170], [240, 320], [370, 440], [330, 555],
       [200, 565], [115, 520], [110, 465]],
@@ -1030,7 +1038,7 @@ const LEVELS = [
   {
     // Level 22
     naam: "Het eierstrand", thema: "eieren",
-    goud: 200, drukte: 1.55, groei: 0.1, baasSterkte: 2.1,
+    goud: 200, drukte: 1.55, groei: 0.1, baasSterkte: 1.8,
     pad: [[-40, 110], [112, 110], [142, 118], [150, 148], [150, 202], [158, 232],
       [188, 240], [302, 240], [332, 248], [340, 278], [340, 332], [348, 362],
       [378, 370], [492, 370], [522, 378], [530, 408], [530, 472], [538, 502],
@@ -1056,7 +1064,7 @@ const LEVELS = [
   {
     // Level 23
     naam: "De teerputten", thema: "teer",
-    goud: 210, drukte: 1.6, groei: 0.1, baasSterkte: 2.2,
+    goud: 210, drukte: 1.6, groei: 0.1, baasSterkte: 1.9,
     pad: [[-40, 320], [80, 320], [150, 180], [300, 110], [430, 200], [430, 380],
       [530, 520], [700, 550], [850, 450], [860, 270], [720, 140], [590, 240],
       [600, 385], [705, 390]],
@@ -1079,7 +1087,7 @@ const LEVELS = [
   {
     // Level 24
     naam: "Het bottenveld", thema: "botten",
-    goud: 210, drukte: 1.75, groei: 0.1, baasSterkte: 2.6,
+    goud: 210, drukte: 1.65, groei: 0.1, baasSterkte: 2.2,
     pad: [[1000, 330], [830, 335], [640, 260], [450, 150], [270, 115], [140, 230],
       [160, 400], [330, 480], [460, 370], [520, 200], [610, 95], [710, 180], [840, 235]],
     rivier: [[700, -40], [690, 60], [745, 180], [735, 300], [690, 450], [700, 690]],
@@ -1101,7 +1109,7 @@ const LEVELS = [
   {
     // Level 25
     naam: "De meteoorkrater", thema: "meteoor",
-    goud: 220, drukte: 1.65, groei: 0.1, baasSterkte: 2.7,
+    goud: 220, drukte: 1.65, groei: 0.1, baasSterkte: 2.1,
     pad: [[260, 680], [240, 560], [110, 420], [130, 220], [290, 110], [520, 90],
       [730, 130], [860, 280], [830, 440], [690, 530], [565, 450], [660, 330],
       [600, 220], [430, 205], [280, 280], [250, 400], [320, 475], [420, 425]],
@@ -1124,7 +1132,7 @@ const LEVELS = [
   {
     // Level 26
     naam: "Het pompoenveld", thema: "pompoenveld",
-    goud: 210, drukte: 1.6, groei: 0.1, baasSterkte: 2.2,
+    goud: 210, drukte: 1.45, groei: 0.1, baasSterkte: 1.9,
     pad: [[-40, 120], [68, 120], [176, 120], [283, 120], [391, 120], [499, 120],
       [606, 120], [714, 120], [822, 120], [852, 128], [860, 158], [860, 252],
       [852, 282], [822, 290], [711, 290], [601, 290], [490, 290], [379, 290],
@@ -1150,7 +1158,7 @@ const LEVELS = [
   {
     // Level 27
     naam: "Het spookbos", thema: "spookbos",
-    goud: 210, drukte: 1.6, groei: 0.1, baasSterkte: 2.2,
+    goud: 210, drukte: 1.3, groei: 0.1, baasSterkte: 1.7,
     pad: [[-40, 420], [120, 420], [300, 340], [385, 200], [280, 105], [170, 200],
       [260, 340], [430, 460], [620, 400], [730, 240], [620, 125], [505, 230],
       [600, 390], [740, 520], [860, 480], [870, 365]],
@@ -1173,7 +1181,7 @@ const LEVELS = [
   {
     // Level 28
     naam: "De heksenketel", thema: "heksen",
-    goud: 220, drukte: 1.55, groei: 0.1, baasSterkte: 2.1,
+    goud: 220, drukte: 1.45, groei: 0.1, baasSterkte: 1.8,
     pad: [[1000, 170], [790, 150], [570, 110], [490, 230], [640, 310], [820, 380],
       [770, 520], [560, 550], [330, 550], [130, 470], [90, 310], [170, 150],
       [320, 150], [400, 290], [320, 400], [215, 405]],
@@ -1196,7 +1204,7 @@ const LEVELS = [
   {
     // Level 29
     naam: "De spinnengrot", thema: "spinnen",
-    goud: 220, drukte: 2.1, groei: 0.1, baasSterkte: 3.1,
+    goud: 220, drukte: 2.1, groei: 0.1, baasSterkte: 2.6,
     pad: [[480, -40], [480, 85], [532, 198], [585, 310], [638, 422], [690, 535],
       [585, 476], [480, 417], [375, 358], [270, 299], [165, 240], [291, 240],
       [417, 240], [543, 240], [669, 240], [795, 240], [690, 299], [585, 358],
@@ -1220,7 +1228,7 @@ const LEVELS = [
   {
     // Level 30
     naam: "Het nachtkasteel", thema: "nacht",
-    goud: 230, drukte: 1.4, groei: 0.1, baasSterkte: 1.4,
+    goud: 230, drukte: 1.1, groei: 0.1, baasSterkte: 0.8,
     pad: [[560, -40], [550, 80], [420, 130], [250, 110], [110, 180], [110, 310],
       [240, 340], [370, 270], [500, 260], [600, 350], [680, 500], [780, 420], [860, 360]],
     pad2: [[300, 680], [310, 570], [160, 520], [110, 430], [230, 440], [370, 400],
@@ -1266,15 +1274,15 @@ const MASTERS = [
   [["boog", "tover", "ijs"], ["boog", "kanon"]],   // level 18
   [["boog", "kanon", "kazerne"], ["boog", "tover"]],   // level 19
   [["boog", "kanon", "ijs"], ["kanon", "tover"]],   // level 20
-  [["boog", "tover", "kazerne"], ["boog", "kanon"]],   // level 21
+  [["boog", "tover", "ijs"], ["boog", "kanon"]],   // level 21
   [["kanon", "tover", "ijs"], ["kanon", "tover"]],   // level 22
-  [["boog", "tover", "kazerne"], ["tover", "kazerne"]],   // level 23
-  [["boog", "kanon", "tover"], ["kanon", "tover"]],   // level 24
-  [["kanon", "tover", "ijs"], ["boog", "tover"]],   // level 25
-  [["boog", "tover", "ijs"], ["kanon", "tover"]],   // level 26
+  [["kanon", "tover", "kazerne"], ["boog", "tover"]],   // level 23
+  [["boog", "kanon", "ijs"], ["kanon", "tover"]],   // level 24
+  [["kanon", "tover", "ijs"], ["boog", "kanon"]],   // level 25
+  [["boog", "kanon", "tover"], ["kanon", "tover"]],   // level 26
   [["kanon", "tover", "kazerne"], ["boog", "kanon"]],   // level 27
-  [["boog", "kanon", "ijs"], ["boog", "tover"]],   // level 28
-  [["boog", "kanon", "kazerne"], ["tover", "ijs"]],   // level 29
+  [["boog", "kanon", "ijs"], ["kanon", "tover"]],   // level 28
+  [["boog", "kanon", "kazerne"], ["boog", "kanon"]],   // level 29
   [["kanon", "tover", "kazerne"], ["boog", "tover"]]   // level 30
 ];
 
@@ -1282,7 +1290,9 @@ const MASTERS = [
 const LEVELS_PER_EILAND = 10;
 // Op elk eiland komen er meer vijanden, want jij hebt dan ook meer upgrades.
 // 1 is gewoon, 1.5 betekent anderhalf keer zoveel vijanden. Een getal per eiland.
-const EILAND_DRUKTE = [1, 1.15, 1.25];
+const EILAND_DRUKTE = [1, 1.1, 1.1];
+// Na elk eiland krijgen alle vijanden ook 20% meer leven: 1.2 is 20% meer dan 1.
+const EILAND_LEVEN = [1, 1.2, 1.44];
 const EILANDEN = [
   [
     { x: 105, y: 535 }, { x: 262, y: 548 }, { x: 405, y: 480 }, { x: 268, y: 385 },
@@ -1720,6 +1730,7 @@ function pasSchermAan() {
   const totaal = BREED + 2 * rand;
   const schaal = telefoon ? breedte / totaal : Math.min(breedte / totaal, hoogte / HOOG);
   canvas.style.width = Math.ceil(totaal * schaal) + "px";
+  spelVak.style.width = canvas.style.width;      // de knoppen passen zich hierop aan
   canvas.style.height = HOOG * schaal + "px";
   canvas.width = totaal * SCHERPTE;
   canvas.height = HOOG * SCHERPTE;
@@ -2052,9 +2063,15 @@ function maakMasterKnop(welke) {
   return masterKnop;
 }
 
-// De knoppen rechtsboven op de wereldkaart
+// De rij bovenin de wereldkaart: de titel en de knoppen
 function maakWereldKnoppen() {
   wereldKnoppen.replaceChildren();
+  // Links het bord met de titel. Het staat in dezelfde rij, dus niets valt over elkaar.
+  const titel = document.createElement("div");
+  titel.id = "wereldTitel";
+  titel.textContent = "Eiland " + (eiland + 1) + ": kies een level";
+  voegTekstToe(titel, "small", "Sterren: " + alleSterren() + " van de " + LEVELS.length * 5);
+  wereldKnoppen.append(titel);
   EILANDEN.forEach(function (plekken, nummer) {
     if (nummer !== eiland) {
       wereldKnoppen.append(maakKnop("⛵ Eiland " + (nummer + 1), function () {
@@ -2522,7 +2539,7 @@ function maakVijanden(tijd) {
   wachttijd -= tijd;
   if (wachtrij.length > 0 && wachttijd <= 0) {
     const { soort, padNummer } = wachtrij.shift();       // pak de voorste uit de rij
-    let leven = VIJANDEN[soort].leven;
+    let leven = VIJANDEN[soort].leven * EILAND_LEVEN[Math.floor(levelNummer / LEVELS_PER_EILAND)];
     if (VIJANDEN[soort].baas) {
       leven *= level.baasSterkte;
       const erIsAlEen = vijanden.some(vijand => VIJANDEN[vijand.soort].baas);
@@ -5104,21 +5121,6 @@ function tekenWereld() {
       }
     }
   });
-
-  // Houten bord met de titel
-  const totaal = alleSterren();
-  pen.save();
-  pen.translate(-rand, 0);
-  vak(12, 10, 306, 62, "#3b2411");
-  vak(15, 13, 300, 56, "#7a4f29");
-  vak(15, 13, 300, 4, "#96683a");
-  pen.textAlign = "left";
-  pen.fillStyle = "#fff3cf";
-  pen.font = "bold 22px sans-serif";
-  pen.fillText("Eiland " + (eiland + 1) + ": kies een level", 28, 40);
-  pen.font = "16px sans-serif";
-  pen.fillText("Sterren: " + totaal + " van de " + LEVELS.length * 5, 28, 60);
-  pen.restore();
 }
 
 // ============ DEEL 9C: de tussenfilmpjes ============
